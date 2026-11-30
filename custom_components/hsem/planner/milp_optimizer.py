@@ -64,6 +64,7 @@ def solve_milp(
     battery_target: BatteryTargetRows | None = None,
     solver_time_limit_s: float = _SOLVER_TIME_LIMIT_S,
     load_reserve: LoadReservePlan | None = None,
+    grid_charge_cutoff_kwh: float | None = None,
 ) -> tuple[list[PlannedSlot], dict] | None:
     """Solve the LP and return a deep-copy slot list with MILP recommendations.
 
@@ -119,15 +120,13 @@ def solve_milp(
             Maximum energy dischargeable per slot (kWh).  ``None`` means unlimited;
             the LP uses ``usable_kwh`` as the effective ceiling in that case.
         cycle_cost_per_kwh:
-            Battery cycle (depreciation) cost per kWh cycled.  Defaults to 0.0.
+            Battery cycle (depreciation) cost per kWh cycled.
         charge_efficiency_pct:
             Charge-side efficiency as a percentage (0-100).  Energy stored in
             the battery equals input energy x (charge_efficiency_pct / 100).
-            Defaults to 97 % (3 % charge-side loss).
         discharge_efficiency_pct:
             Discharge-side efficiency as a percentage (0-100).  Energy delivered
             to the house equals battery energy removed x (discharge_efficiency_pct / 100).
-            Defaults to 97 % (3 % discharge-side loss).
         replacement_price_per_kwh:
             Terminal-SoC end value ``V`` (currency per DC kWh); the objective
             gains ``−V × (E_end − E_0)`` (issue #1138).  From the engine
@@ -138,7 +137,7 @@ def solve_milp(
             ``base_load[t] / discharge_eff`` on slots where the export
             price is below the floor, and decides between
             ``ForceBatteriesDischarge`` and ``BatteriesDischargeMode`` in
-            post-processing.  Defaults to 0.0.
+            post-processing.
         ev_configs:
             Optional list of :class:`EVConfig` objects (one per EV).  When
             provided, the MILP co-optimises EV charging alongside the battery
@@ -156,14 +155,13 @@ def solve_milp(
             infeasibility when house base load alone exceeds the fuse rating.
             When EV co-optimisation is also active, hard per-phase rows are
             added (see ``_phase_fuse.py`` and the planner spec).
-            ``None`` or 0 disables the constraint (identical to current behaviour).
+            ``None`` or 0 disables the constraint.
         main_fuse_phases:
-            Electrical phase count (1 or 3).  Used as the multiplier in the
-            max-grid-import formula above.  Defaults to 3 (three-phase).
-            Single-phase installations MUST use 1.
+            Electrical phase count (1 or 3), the multiplier in the formula
+            above.  Single-phase installations MUST use 1.
         max_grid_export_power_kw:
             DNO/inverter grid export cap in kW (issue #726).  When > 0, the
-            per-slot ``ge[t]`` is hard-bounded to
+            ``ge[t]`` is hard-bounded to
             ``max_grid_export_power_kw * slot_hours`` kWh.  ``None`` or 0
             disables the bound.
         battery_export_min_price:
@@ -183,6 +181,8 @@ def solve_milp(
             per-slot grid-import pin/cap.  ``None`` (default) = stage 1.
         load_reserve:
             Pre-peak load reserves (issue #1361): soft rows.  ``None`` = off.
+        grid_charge_cutoff_kwh:
+            Grid charge cutoff in model kWh (issue #1496).  ``None`` = off.
 
     Returns:
         A tuple ``(slots, diagnostics)`` where ``slots`` is a list of
@@ -390,6 +390,7 @@ def solve_milp(
         ev_mode3_widths=ev_amp_plan.mode3_widths(m),
         battery_target=battery_target is not None,
         load_reserve=load_reserve_column_count(reserve_rows),
+        grid_charge_cutoff=grid_charge_cutoff_kwh is not None,
     )
     _off = derive_milp_offsets(column_layout, len(active_evs))
     ev_amp_offsets = _off.ev_amp_offsets
@@ -557,6 +558,7 @@ def solve_milp(
         battery_target=battery_target,
         soc_floor_per_slot=[slots[i].discharge_reserve_kwh for i in future_idx],
         load_reserve=reserve_rows,
+        grid_charge_cutoff_kwh=grid_charge_cutoff_kwh,
     )
 
     # Solver-native whole-amp EV lattice (issue #797): link ev_c[t] to the
@@ -609,11 +611,15 @@ def solve_milp(
     from custom_components.hsem.planner.milp._ev_amp_lattice import (
         ev_amp_integrality,
     )
+    from custom_components.hsem.planner.milp._grid_charge_cutoff import (
+        mark_above_cutoff_mode_binary,
+    )
     from custom_components.hsem.planner.milp._incumbent import solve_and_validate
 
     integrality = np.zeros(n_vars, dtype=int)
     integrality[export_mode_off : export_mode_off + m] = 1
     integrality[grid_flow_mode_off : grid_flow_mode_off + m] = 1
+    mark_above_cutoff_mode_binary(integrality, column_layout)
     integrality |= ev_amp_integrality(
         ev_amp_plan,
         n_vars=n_vars,

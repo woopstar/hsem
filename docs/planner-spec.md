@@ -2836,6 +2836,77 @@ closed loop.
 
 See `tests/planner/test_load_reserve.py` and `tests/test_load_error_profile.py`.
 
+### Grid charge cutoff SoC (issue #1496)
+
+Huawei has two charge limits. The end-of-charge SoC is the ceiling for any
+charging (`battery_max_soc_pct`, the model's `usable_kwh`). The grid charge
+cutoff SoC (`battery_grid_charge_cutoff_soc_pct`) stops charging from the
+grid. PV still charges above it. The inverter enforces both, so a plan that
+grid-charges above the cutoff counts on energy the battery will not hold.
+
+`grid_charge_cutoff_kwh()` (`planner/milp/_grid_charge_cutoff.py`) converts
+the cutoff to model kWh above the hardware floor, `E_cut`. The limit is off,
+and the model is the one of every other section, when the cutoff is `None`
+or non-finite, or sits at or above the end-of-charge SoC.
+
+With a limit the model gets two blocks, one column per slot each:
+
+- `above_cutoff_kwh`, `h[t]`: stored energy above the cutoff at the end of
+  slot `t`, `max(soc[t] − E_cut, 0)`.
+- `above_cutoff_mode`, `u[t]`: binary, 1 while slot `t` ends above the cutoff.
+
+```text
+soc[t] − h[t]                         ≤ E_cut
+h[t] − soc[t] − s_min_pen[t] + E_cut·u[t] ≤ 0
+h[t] − s_max_pen[t] − M·u[t]          ≤ 0          M = usable_kwh − E_cut
+h[t] − h[t−1]                         ≤ η_chg · pv_avail[t]
+```
+
+`h[−1]` is `max(current_kwh − E_cut, 0)`. The first three rows tie `h[t]` to
+the SoC: `u[t] = 0` gives `h[t] = 0` and `soc[t] ≤ E_cut`, `u[t] = 1` gives
+`h[t] = soc[t] − E_cut`. The fourth row is the limit: the energy above the
+cutoff rises in a slot by no more than the PV surplus of that slot can fund.
+
+- A battery below the cutoff ends a slot at or below `E_cut` plus the PV
+  funded charge of the slot. Grid charge lifts it to the cutoff and no
+  further.
+- A battery above the cutoff gains nothing from the grid. It may discharge
+  below the cutoff and grid-charge back up to it.
+- Holding the battery satisfies every row, so the limit never makes a model
+  infeasible. It has no penalty variable and no objective term.
+
+The limit changes what the solver may plan and nothing after it. The write-out,
+the SoC simulation and `score_plan()` read the solved flows as before, so
+`winner.cost == final_output.cost` holds unchanged. HSEM never writes the
+cutoff to the inverter.
+
+#### Limits
+
+- `pv_avail[t]` is the PV surplus the slot has, not the PV the battery took.
+  A slot that exports its surplus and grid-charges the same amount above the
+  cutoff passes the row. It needs an import price below the export price.
+- Inside one slot the split is not timed. A slot that starts below the cutoff
+  with both grid charge and PV surplus is planned at `E_cut` plus the full PV
+  funded charge. The inverter reaches the cutoff part-way through the slot
+  and the PV of that first part counts toward the cutoff, so the real SoC can
+  end lower by up to that share.
+- The binaries cost solve time. Measured on the 15-minute fixtures of
+  `tests/planner/fixtures.py`, a 48-hour winter day went from 0.14 s to
+  1.3 s with a 30 % cutoff. A solve that reaches the time limit is used as
+  any other time-limited incumbent (issue #1309).
+
+#### Invariants for tests
+
+- With a cutoff below the end-of-charge SoC and no PV surplus, the stored
+  energy never rises above `E_cut` when it starts at or below it.
+- With PV surplus the battery still fills above the cutoff. A slot that
+  charges more than its PV funded share ends at or below `E_cut` plus that
+  share.
+- A battery that starts above the cutoff plans no charge while it stays above
+  it and no PV surplus exists.
+- `None`, a non-finite value, or a cutoff at or above the end-of-charge SoC
+  declares no block and no row.
+
 ### Grid import power limit (main fuse / tariff protection)
 
 When `main_fuse_amps` is provided and > 0, the MILP adds a **soft**

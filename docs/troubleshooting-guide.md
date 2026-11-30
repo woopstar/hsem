@@ -523,16 +523,20 @@ forecasts, not a manual schedule.
   cycle cost can make every charge opportunity look unprofitable. See
   [Battery Charging Economics](battery-charging-economics.md).
 
-**6b. SoC already at or above charge cutoff**
+**6b. SoC already at or above the grid charge cutoff**
 
-HSEM respects the configured charge cutoff. If the battery is already above
-the cutoff, the planner won't schedule charging.
+The inverter stops charging from the grid at the grid charge cutoff SoC. PV
+still charges above it, up to the end-of-charge SoC. HSEM plans with both
+limits (issue #1496): it schedules grid charge up to the cutoff and no
+further, and none while the battery is above it.
 
-- **Check:** HSEM → **Configure** → **Huawei Solar** step.
-  _Grid Charge Cutoff SoC_ value.
-- **Check:** Current battery SoC vs the cutoff value.
-- **Fix:** Adjust the cutoff value if desired. Note: this is a safety
-  setting — setting it too high may reduce battery lifespan.
+- **Check:** HSEM → **Configure** → **Huawei Solar** step. The
+  _Grid Charge Cutoff SoC_ entity must point at
+  `number.batteries_grid_charge_cutoff_soc`.
+- **Check:** Current battery SoC vs the value of that entity.
+- **Fix:** Raise the grid charge cutoff SoC in the Huawei Solar integration
+  if the battery should charge higher from the grid. HSEM reads the value
+  and never writes it.
 
 **6c. Winter season blocks solar charging**
 

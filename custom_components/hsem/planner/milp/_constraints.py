@@ -19,6 +19,9 @@ from custom_components.hsem.planner.milp._bounds import build_bounds
 from custom_components.hsem.planner.milp._ev_constraints import (
     add_ev_and_session_constraint_rows,
 )
+from custom_components.hsem.planner.milp._grid_charge_cutoff import (
+    add_grid_charge_cutoff_rows,
+)
 from custom_components.hsem.planner.milp._layout import (
     MilpColumnLayout,
     build_milp_column_layout,
@@ -83,6 +86,7 @@ def _build_constraints(
     battery_target: BatteryTargetRows | None = None,
     soc_floor_per_slot: Sequence[float] | None = None,
     load_reserve: Sequence[LoadReserveRows] = (),
+    grid_charge_cutoff_kwh: float | None = None,
 ) -> dict:
     """Build all LP constraint matrices and variable bounds.
 
@@ -100,6 +104,10 @@ def _build_constraints(
 
     ``load_reserve`` (issue #1361) adds one soft row per pre-peak reserve,
     each with one slack column per tier.
+
+    ``grid_charge_cutoff_kwh`` (issue #1496) is the grid charge cutoff SoC in
+    model kWh.  It adds the rows of ``_grid_charge_cutoff.py`` when the
+    layout declares the ``above_cutoff_mode`` block.  ``None`` adds nothing.
 
     Returns a dict with keys:
         ``A_eq``, ``b_eq``, ``A_ub``, ``b_ub``, ``bounds``,
@@ -449,6 +457,18 @@ def _build_constraints(
         ec_off=ec_off,
         ed_off=ed_off,
         current_kwh=current_kwh,
+    )
+
+    # Grid-funded charge stops at the grid charge cutoff SoC (issue #1496).
+    A_ub, b_ub = add_grid_charge_cutoff_rows(
+        A_ub,
+        b_ub,
+        column_layout=column_layout,
+        cutoff_kwh=grid_charge_cutoff_kwh,
+        pv_avail=pv_avail,
+        charge_eff=charge_eff,
+        current_kwh=current_kwh,
+        usable_kwh=usable_kwh,
     )
 
     # ------------------------------------------------------------------

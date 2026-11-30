@@ -91,6 +91,12 @@ class MilpColumnLayout:
 #: Slack column of the pre-peak load reserve (issue #1361).
 LOAD_RESERVE_SLACK_BLOCK = "load_reserve_slack"
 
+#: Stored energy above the grid charge cutoff SoC per slot (issue #1496).
+ABOVE_CUTOFF_KWH_BLOCK = "above_cutoff_kwh"
+
+#: Per-slot binary, 1 while the slot ends above the grid charge cutoff SoC.
+ABOVE_CUTOFF_MODE_BLOCK = "above_cutoff_mode"
+
 
 def build_milp_column_layout(
     m: int,
@@ -103,6 +109,7 @@ def build_milp_column_layout(
     ev_mode3_widths: Sequence[int | None] | None = None,
     battery_target: bool = False,
     load_reserve: int = 0,
+    grid_charge_cutoff: bool = False,
 ) -> MilpColumnLayout:
     """Return the canonical column layout for one MILP model.
 
@@ -134,6 +141,10 @@ def build_milp_column_layout(
             its width-1 ``battery_target_penalty`` slack (issue #1109).
         load_reserve: Number of ``load_reserve_slack`` columns: one per
             tier of every pre-peak load reserve (issue #1361).
+        grid_charge_cutoff: Whether the model limits grid-funded charge to
+            the grid charge cutoff SoC and adds the ``above_cutoff_kwh`` and
+            ``above_cutoff_mode`` blocks, one column per slot each
+            (issue #1496).
 
     Returns:
         A validated :class:`MilpColumnLayout`.
@@ -161,6 +172,9 @@ def build_milp_column_layout(
         blocks.append(("battery_target_penalty", 1))
     if load_reserve:
         blocks.append((LOAD_RESERVE_SLACK_BLOCK, load_reserve))
+    if grid_charge_cutoff:
+        blocks.append((ABOVE_CUTOFF_KWH_BLOCK, m))
+        blocks.append((ABOVE_CUTOFF_MODE_BLOCK, m))
     # Managed-EV amp/on columns are declared last, after every physical
     # block, so intermediate dense-matrix extenders built against the
     # pre-amp-lattice width stay valid for every row that never references
