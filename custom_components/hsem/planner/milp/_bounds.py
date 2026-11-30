@@ -56,6 +56,7 @@ def build_bounds(
     grid_import_floor_per_slot: Sequence[float] | None = None,
     grid_export_floor_per_slot: Sequence[float] | None = None,
     load_reserve_slack_bounds: Sequence[Bound] | None = None,
+    charge_ub_per_slot: Sequence[float] | None = None,
 ) -> list[Bound]:
     """Return the complete, validated solver bounds vector.
 
@@ -69,10 +70,20 @@ def build_bounds(
 
     ``load_reserve_slack_bounds`` (issue #1361) holds one bound per
     ``load_reserve_slack`` column when that block exists.
+
+    ``charge_ub_per_slot`` (issue #1500) is the upper bound of each
+    ``ec[t]``, lowered where the grid charge maximum power limits the slot;
+    ``None`` bounds every slot at ``max_charge_per_slot``.
     """
     unbounded: tuple[float, float | None] = (0.0, None)
     bounds_builder = MilpBoundsBuilder(column_layout)
-    bounds_builder.fill("battery_charge", (0.0, max_charge_per_slot))
+    if charge_ub_per_slot is None:
+        bounds_builder.fill("battery_charge", (0.0, max_charge_per_slot))
+    else:
+        bounds_builder.set(
+            "battery_charge",
+            [(0.0, float(charge_ub_per_slot[t])) for t in range(m)],
+        )
     bounds_builder.set(
         "battery_discharge",
         [(0.0, float(ed_ub_per_slot[t])) for t in range(m)],

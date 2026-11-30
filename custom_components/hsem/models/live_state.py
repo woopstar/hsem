@@ -121,6 +121,10 @@ class LiveState:
             the number entity accepts, in Watts (its ``max`` attribute).
         huawei_batteries_grid_charge_max_power_w: Live grid-charge maximum-power
             ceiling in Watts (issue #831), or ``None`` if unconfigured.
+        huawei_batteries_grid_charge_setting_w: The user's grid-charge
+            maximum power in Watts, for the planner (issue #1500).  ``None``
+            while phase-aware charging is on, because HSEM writes the entity
+            then, and when the entity is unconfigured or unreadable.
         huawei_batteries_charge_discharge_power_w: Live signed battery
             charge/discharge power in Watts (issue #831); positive = charging.
         huawei_batteries_rated_capacity_wh: Nameplate capacity in Watt-hours.
@@ -200,6 +204,7 @@ class LiveState:
     #: Live Huawei grid-charge maximum-power ceiling in Watts (issue #831),
     #: or ``None`` when unconfigured/unavailable.
     huawei_batteries_grid_charge_max_power_w: float | None = None
+    huawei_batteries_grid_charge_setting_w: float | None = None
     #: Live signed battery charge/discharge power in Watts (issue #831).
     #: Positive = charging, negative = discharging.  ``None`` when
     #: unconfigured/unavailable — the phase-aware charging limiter fails

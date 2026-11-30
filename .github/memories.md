@@ -70,6 +70,7 @@ cycle are durable; stale generations must not publish.
 | `milp/_diagnostics.py`         | Computes MILP diagnostics and violation reports.                                                                                                                        |
 | `milp/_export_cap.py`          | Resolves DNO/inverter grid-export power cap per slot.                                                                                                                   |
 | `milp/_grid_charge_cutoff.py`  | Limits grid-funded charge to the Huawei grid charge cutoff SoC (issue #1496).                                                                                           |
+| `milp/_grid_charge_power.py`   | Per-slot charge ceiling from the Huawei grid charge maximum power (issue #1500).                                                                                        |
 | `cost_function.py`             | Scores a candidate plan — source of truth for cost math                                                                                                                 |
 | `soc_simulation.py`            | Simulates battery SoC forward through a slot plan                                                                                                                       |
 | `ev_planner.py`                | EV-specific planning logic                                                                                                                                              |
@@ -3355,3 +3356,21 @@ Tests: `tests/planner/test_milp_grid_charge_cutoff.py`.
 - The grid export meter keeps its other uses.
 
 Tests: `tests/test_config_flow_migrate_unique_ids.py::test_minor_2_drops_the_ml_net_consumption_option`, `::test_older_major_version_also_takes_the_minor_step`, `tests/ml/test_populator_time_alignment.py::test_grid_export_is_never_subtracted_from_house_consumption`.
+
+---
+
+## Grid Charge Is Planned Within the Huawei Grid Charge Maximum Power (issue #1500)
+
+**Bug:** the planner knew one charge power limit, the maximum charging power. The grid charge maximum power was read only with phase-aware charging on, and no planner code used it. With a grid limit of 2000 W and a charging power of 5000 W the plan put 1.25 kWh into a 15-minute grid charge slot that delivers 0.5 kWh.
+
+**Rules:**
+
+- `LiveState.huawei_batteries_grid_charge_setting_w` is the planner's reading. It is its own field. Do not reuse `huawei_batteries_grid_charge_max_power_w`: the phase-aware limiter and the emergency stop act on that one, and it is only filled with phase-aware charging on.
+- `custom_sensors/discharge_power_inputs.py::_grid_charge_setting_w` reads it. With `cfg.phase_aware_charging_enabled` on it returns `None`, because HSEM writes the entity every cycle then and reading it back is a feedback loop (the lesson of #592). The entity is optional: unconfigured or unreadable is `None` and never a missing entity.
+- `PlannerInput.battery_max_grid_charge_power_w` (`float | None`, default `None`) carries it. `planner/milp/_grid_charge_power.py::grid_charge_limit_per_slot_kwh()` is the only place that decides whether the limit is on. `None`, non-finite, zero, negative, or at or above the maximum charging power is off.
+- The limit is a per-slot upper bound on `ec[t]`: `min(max_charge_per_slot, η_chg · pv_avail[t] + G)`. No row, no column, no binary. Do not turn it into a row.
+- Zero is no limit, not "no grid charging". A user who wants no grid charging has other options.
+- `state_collector.py`, `milp_optimizer.py` and `coordinator_builder.py` are at the 30 KiB limit. The read went into `discharge_power_inputs.py` for that reason.
+- A new `PlannerInput` field needs `python3 scripts/backtest_harvest.py --refresh-corpus` and a refresh of `tests/fixtures/cycle-2026-10-15-0346.json` (copy it to an empty folder, run `tests.backtest.harvest.refresh_corpus` on the folder, copy it back).
+
+Tests: `tests/planner/test_milp_grid_charge_power.py`, `tests/sensors/test_grid_charge_setting.py`.

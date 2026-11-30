@@ -54,6 +54,9 @@ class PlannerInput:
             PV still charges above it.  ``None`` means no limit (issue #1496).
         battery_max_charge_power_w:
             Maximum charging power in Watts.
+        battery_max_grid_charge_power_w:
+            Maximum power in Watts when charging from the grid.  ``None``
+            means no limit beyond ``battery_max_charge_power_w`` (issue #1500).
         battery_max_discharge_power_w:
             Maximum discharging power in Watts.  ``None`` means unlimited /
             use the inverter default.
@@ -167,6 +170,11 @@ class PlannerInput:
     #: ``None``, or a value at or above ``battery_max_soc_pct``, is no limit.
     battery_grid_charge_cutoff_soc_pct: float | None = None
     battery_max_charge_power_w: float = 5000.0
+    #: Huawei grid charge maximum power in Watts: the inverter charges from
+    #: the grid at no more than this, PV still charges at up to
+    #: ``battery_max_charge_power_w`` (issue #1500).  ``None``, or a value at
+    #: or above ``battery_max_charge_power_w``, is no limit.
+    battery_max_grid_charge_power_w: float | None = None
     battery_max_discharge_power_w: float | None = None
     battery_charge_efficiency_pct: float = 97.0
     battery_discharge_efficiency_pct: float = 97.0
