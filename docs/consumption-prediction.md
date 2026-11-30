@@ -306,9 +306,8 @@ prior the shrinkage uses for a sparse group.
 
 **A slot without samples on any weekday.** The model has nothing to predict
 from, and its prediction is the floor of 0.001 kWh per slot. This happens when
-the energy entity stands still at the same hours every day. The usual case is
-grid import as the source in a house where the battery carries the load
-through the night: import is zero, so the night never enters the history. For
+the energy entity stands still at the same hours every day, for example a
+meter with a gap in its history at those hours. For
 such a slot the planner keeps the blended rolling average (the value legacy
 mode would have used), without a safety buffer. The same applies when weather
 or season terms push a prediction down to the floor.
@@ -319,7 +318,32 @@ a 10 % buffer), about 4 W, and the planner saw a house without load.
 The log line `ML populator: populated N slots (... of which M from the rolling
 average ...)` counts the slots that kept the average. A high count every night
 means the energy entity does not measure house consumption at those hours.
-Point `ml_consumption_energy_entity` at a house consumption meter then.
+Point `hsem_ml_consumption_energy_entity` at a house consumption meter then.
+
+### The energy source (issue #1497)
+
+ML trains on one entity: the **house consumption energy sensor**
+(`hsem_ml_consumption_energy_entity`, step **Energy & ML**). It must be a
+cumulative energy meter for what the house uses, without battery charging and
+without EV charging.
+
+ML does not run without it. Up to 7.1.1 an empty field made ML train on the
+grid import meter. Grid import is not house consumption: it stands still while
+the battery or PV covers the house, those slots drop out of the history, and
+the model learns a load that is too low. Issue #1494 was a night forecast of
+about 4 W for a house that drew 2 kW.
+
+With ML on and no sensor selected:
+
+- The planner uses the rolling averages, as in legacy mode.
+- `ml_status` is `no_consumption_sensor`.
+- Home Assistant shows a repair issue that names the step to open. It clears
+  itself when a sensor is selected or ML is turned off.
+- The config flow and the options flow reject the combination, with the error
+  on the sensor field.
+
+The grid import meter keeps its other uses: daily plan-vs-actual and the
+energy tracking.
 
 ### Slot fields in ML mode (issue #1485)
 
@@ -358,7 +382,7 @@ the window fields stay at `0.0` and the ML forecast is used as normal.
 
 | Attribute                    | Meaning                                                                                                                             |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `ml_status`                  | `disabled`, `pending` (no cycle yet), `insufficient_history`, `recorder_empty`, `ready` or `failed`                                 |
+| `ml_status`                  | `disabled`, `pending` (no cycle yet), `no_consumption_sensor`, `insufficient_history`, `recorder_empty`, `ready` or `failed`        |
 | `ml_days_of_history`         | The configured minimum (`hsem_ml_consumption_history_days`)                                                                         |
 | `ml_available_history_days`  | The span the populator measured in the recorder, also while it is still short of the minimum; `null` if unmeasured                  |
 | `ml_history_ready_at`        | When the span is expected to reach the minimum (`insufficient_history` only)                                                        |

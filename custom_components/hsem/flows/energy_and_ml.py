@@ -1,9 +1,9 @@
 """Config flow step for energy entities and ML consumption settings.
 
 Combines daily plan-vs-actual energy meter configuration with the ML
-consumption prediction toggle.  When ML is enabled, the energy entities
-(grid import / export) are reused as data sources for the ridge regression
-predictor.  An optional temperature sensor improves weather-driven load
+consumption prediction toggle.  When ML is enabled, the house consumption
+energy sensor is the data source for the ridge regression predictor and the
+step rejects ML without it (issue #1497).  An optional temperature sensor improves weather-driven load
 predictions, and an optional weather forecast entity lets future prediction
 slots use forecast temperatures instead of a single broadcast value. The
 same weather forecast entity can also drive an opt-in wind-chill index
@@ -148,10 +148,23 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
 
 async def validate_energy_and_ml_input(  # NOSONAR
     _hass: HomeAssistant,
-    _user_input: dict[str, Any],
+    user_input: dict[str, Any],
 ) -> dict[str, str]:
     """Validate user input for the 'energy_and_ml' step.
 
-    All fields are optional — no hard validation beyond schema.
+    ML consumption needs the house consumption energy sensor.  The grid
+    import meter is not house consumption on a site with a battery or PV, so
+    it is not a fallback (issue #1497).
+
+    Args:
+        _hass: The Home Assistant instance (unused).
+        user_input: The submitted form data.
+
+    Returns:
+        Errors keyed by field; empty when the input is valid.
     """
+    if user_input.get("hsem_ml_consumption_enabled") and not optional_entity_id(
+        user_input.get("hsem_ml_consumption_energy_entity")
+    ):
+        return {"hsem_ml_consumption_energy_entity": "ml_consumption_sensor_required"}
     return {}

@@ -14,6 +14,7 @@
       "energy_out_of_range": "Energiværdien er uden for det tilladte område.",
       "entity_not_found": "Den valgte enhed blev ikke fundet.",
       "entity_unavailable": "Den valgte enhed er ikke tilgængelig i øjeblikket. Kontroller enheden eller tjenesten.",
+      "ml_consumption_sensor_required": "Vælg en energisensor for husforbrug for at bruge ML-forbrugsforudsigelse. Netimport er ikke husforbrug, når et batteri eller solceller dækker en del af forbruget.",
       "hsem_house_consumption_energy_weight_total": "Summen af husets energivægte skal være 100%.",
       "invalid_energy_value": "Ugyldig energiværdi - indtast et tal.",
       "invalid_entity_id": "Ugyldigt enheds-ID-format. Forventet \"domæne.objekt_id\" med små bogstaver, tal og understregninger.",
@@ -454,7 +455,7 @@
           "hsem_pv_energy_entity": "Valgfri - akkumuleret solcelleproduktion energimåler (kWh).",
           "hsem_battery_ac_power_entity": "Valgfri - batteriets effekt med fortegn på AC-siden af inverteren (W eller kW), positiv under opladning. Bruges kun til det månedlige tab på AC-siden. Lad feltet være tomt, hvis ingen sensor måler batteriet alene: en invertereffekt, der også omfatter solcelleproduktion, kan ikke bruges.",
           "hsem_ml_consumption_enabled": "Når aktiveret, bruger ridge regression på optagerhistorik i stedet for rullende gennemsnit. Kræver 14+ dages historik.",
-          "hsem_ml_consumption_energy_entity": "Akkumuleret husforbrug energimåler (kWh). Skal ekskludere batteri OG EV-opladning. Falder tilbage til netimport hvis ikke sat.",
+          "hsem_ml_consumption_energy_entity": "Akkumuleret husforbrug energimåler (kWh). Skal ekskludere batteri OG EV-opladning. Påkrævet når ML-forbrugsforudsigelse er aktiveret.",
           "hsem_ml_consumption_history_days": "Dage med optagerhistorik til ML-træning (7-90).",
           "hsem_ml_consumption_net_consumption": "Træk neteksport fra import for netto husforbrug.",
           "hsem_ml_consumption_temperature_entity": "Valgfri - udendørs temperatur sensor i grader C. Brug en udendørs sensor, ikke en indendørs termostat.",
@@ -587,6 +588,7 @@
       "energy_out_of_range": "Energiværdien er uden for det tilladte område.",
       "entity_not_found": "Den valgte enhed blev ikke fundet.",
       "entity_unavailable": "Den valgte enhed er ikke tilgængelig i øjeblikket. Kontroller enheden eller tjenesten.",
+      "ml_consumption_sensor_required": "Vælg en energisensor for husforbrug for at bruge ML-forbrugsforudsigelse. Netimport er ikke husforbrug, når et batteri eller solceller dækker en del af forbruget.",
       "hsem_house_consumption_energy_weight_total": "Summen af husets energivægte skal være 100%.",
       "invalid_energy_value": "Ugyldig energiværdi - indtast et tal.",
       "invalid_entity_id": "Ugyldigt enheds-ID-format. Forventet \"domæne.objekt_id\" med små bogstaver, tal og understregninger.",
@@ -999,7 +1001,7 @@
           "hsem_pv_energy_entity": "Valgfri - akkumuleret solcelleproduktion energimåler (kWh).",
           "hsem_battery_ac_power_entity": "Valgfri - batteriets effekt med fortegn på AC-siden af inverteren (W eller kW), positiv under opladning. Bruges kun til det månedlige tab på AC-siden. Lad feltet være tomt, hvis ingen sensor måler batteriet alene: en invertereffekt, der også omfatter solcelleproduktion, kan ikke bruges.",
           "hsem_ml_consumption_enabled": "Når aktiveret, bruger ridge regression på optagerhistorik i stedet for rullende gennemsnit. Kræver 14+ dages historik.",
-          "hsem_ml_consumption_energy_entity": "Akkumuleret husforbrug energimåler (kWh). Skal ekskludere batteri OG EV-opladning. Falder tilbage til netimport hvis ikke sat.",
+          "hsem_ml_consumption_energy_entity": "Akkumuleret husforbrug energimåler (kWh). Skal ekskludere batteri OG EV-opladning. Påkrævet når ML-forbrugsforudsigelse er aktiveret.",
           "hsem_ml_consumption_history_days": "Dage med optagerhistorik til ML-træning (7-90).",
           "hsem_ml_consumption_net_consumption": "Træk neteksport fra import for netto husforbrug.",
           "hsem_ml_consumption_temperature_entity": "Valgfri - udendørs temperatur sensor i grader C. Brug en udendørs sensor, ikke en indendørs termostat.",
@@ -1699,6 +1701,10 @@
     "ocpp_charger_blocked": {
       "title": "OCPP-lader {cpid} ignorerer HSEM's start",
       "description": "HSEM startede lader {cpid} med en positiv ladeprofil, men den bliver i {status} og leverer ingen strøm. HSEM har prøvet gendannelsen for sin {handler} device handler 3 gange.\n\nTjek laderens egen app eller display for et lokalt stop eller en lås. På en go-e Charger skal force state sættes tilbage til neutral. Denne meddelelse forsvinder af sig selv, når laderen begynder at lade."
+    },
+    "ml_consumption_sensor_missing": {
+      "title": "ML-forbrugsforudsigelse er sat på pause: ingen sensor for husforbrug",
+      "description": "ML-forbrugsforudsigelse er aktiveret, men der er ikke valgt en energisensor for husforbrug. Tidligere versioner brugte måleren for netimport i stedet. Det gav en forkert prognose på anlæg med batteri eller solceller, fordi importen står stille, mens de dækker huset.\n\nHSEM planlægger med de rullende gennemsnit, indtil der er valgt en sensor. Gå til Indstillinger → Enheder og tjenester → HSEM → Konfigurer → Energi og ML, og vælg en akkumuleret energisensor for husforbrug (kWh) uden batteri- og EV-opladning, eller slå ML-forbrugsforudsigelse fra. Denne meddelelse forsvinder af sig selv derefter."
     }
   }
 }

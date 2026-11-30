@@ -14,6 +14,7 @@
       "energy_out_of_range": "El valor de energía está fuera del rango permitido.",
       "entity_not_found": "No se encontró la entidad seleccionada.",
       "entity_unavailable": "La entidad seleccionada no está disponible en este momento. Comprueba el dispositivo o el servicio.",
+      "ml_consumption_sensor_required": "Selecciona un sensor de energía de consumo de la vivienda para usar la predicción de consumo ML. La importación de red no es el consumo de la vivienda cuando una batería o la FV cubren parte de la carga.",
       "hsem_house_consumption_energy_weight_total": "El total de los pesos de energía de consumo de la vivienda debe ser 100 %.",
       "invalid_energy_value": "Valor de energía no válido: introduce un número.",
       "invalid_entity_id": "Formato de ID de entidad no válido. Se espera \"domain.object_id\" con letras minúsculas, dígitos y guiones bajos.",
@@ -532,7 +533,7 @@
           "hsem_pv_energy_entity": "Opcional: medidor acumulado de energía de producción PV (kWh).",
           "hsem_battery_ac_power_entity": "Opcional: potencia con signo de la batería en el lado de CA de su inversor (W o kW), positiva durante la carga. Solo se usa para la pérdida mensual de ida y vuelta en el lado de CA. Déjalo vacío si ningún sensor mide solo la batería: una potencia del inversor que también incluye la producción fotovoltaica no se puede usar.",
           "hsem_ml_consumption_enabled": "Cuando está activado, usa regresión ridge sobre el historial del recorder en lugar de medias móviles. Requiere 14 días o más de historial.",
-          "hsem_ml_consumption_energy_entity": "Medidor acumulado de energía de consumo de la vivienda (kWh). Debe excluir la batería Y la carga del VE; usa un sensor situado antes de ambos. Si no se configura, se recurre a la importación de red.",
+          "hsem_ml_consumption_energy_entity": "Medidor acumulado de energía de consumo de la vivienda (kWh). Debe excluir la batería Y la carga del VE; usa un sensor situado antes de ambos. Obligatorio cuando la predicción de consumo ML está activada.",
           "hsem_ml_consumption_history_days": "Días de historial del recorder para el entrenamiento de ML (7-90).",
           "hsem_ml_consumption_net_consumption": "Resta la exportación a la red de la importación para obtener el consumo neto de la vivienda.",
           "hsem_ml_consumption_temperature_entity": "Opcional: sensor de temperatura exterior en °C. Usa un sensor exterior, no un termostato interior.",
@@ -587,6 +588,7 @@
       "energy_out_of_range": "El valor de energía está fuera del rango permitido.",
       "entity_not_found": "No se encontró la entidad seleccionada.",
       "entity_unavailable": "La entidad seleccionada no está disponible en este momento. Comprueba el dispositivo o el servicio.",
+      "ml_consumption_sensor_required": "Selecciona un sensor de energía de consumo de la vivienda para usar la predicción de consumo ML. La importación de red no es el consumo de la vivienda cuando una batería o la FV cubren parte de la carga.",
       "hsem_house_consumption_energy_weight_total": "El total de los pesos de energía de consumo de la vivienda debe ser 100 %.",
       "invalid_energy_value": "Valor de energía no válido: introduce un número.",
       "invalid_entity_id": "Formato de ID de entidad no válido. Se espera \"domain.object_id\" con letras minúsculas, dígitos y guiones bajos.",
@@ -1037,7 +1039,7 @@
           "hsem_pv_energy_entity": "Opcional: medidor acumulado de energía de producción PV (kWh).",
           "hsem_battery_ac_power_entity": "Opcional: potencia con signo de la batería en el lado de CA de su inversor (W o kW), positiva durante la carga. Solo se usa para la pérdida mensual de ida y vuelta en el lado de CA. Déjalo vacío si ningún sensor mide solo la batería: una potencia del inversor que también incluye la producción fotovoltaica no se puede usar.",
           "hsem_ml_consumption_enabled": "Cuando está activado, usa regresión ridge sobre el historial del recorder en lugar de medias móviles. Requiere 14 días o más de historial.",
-          "hsem_ml_consumption_energy_entity": "Medidor acumulado de energía de consumo de la vivienda (kWh). Debe excluir la batería Y la carga del VE; usa un sensor situado antes de ambos. Si no se configura, se recurre a la importación de red.",
+          "hsem_ml_consumption_energy_entity": "Medidor acumulado de energía de consumo de la vivienda (kWh). Debe excluir la batería Y la carga del VE; usa un sensor situado antes de ambos. Obligatorio cuando la predicción de consumo ML está activada.",
           "hsem_ml_consumption_history_days": "Días de historial del recorder para el entrenamiento de ML (7-90).",
           "hsem_ml_consumption_net_consumption": "Resta la exportación a la red de la importación para obtener el consumo neto de la vivienda.",
           "hsem_ml_consumption_temperature_entity": "Opcional: sensor de temperatura exterior en °C. Usa un sensor exterior, no un termostato interior.",
@@ -1692,6 +1694,10 @@
     "ocpp_charger_blocked": {
       "title": "El cargador OCPP {cpid} ignora el inicio de HSEM",
       "description": "HSEM inició el cargador {cpid} con un perfil de carga positivo, pero sigue en {status} y no entrega energía. HSEM reintentó la recuperación de su controlador de dispositivo {handler} 3 veces.\n\nRevisa la app o la pantalla del cargador por si hay una parada o un bloqueo local. En un go-e Charger, vuelve a poner el force state en neutral. Este aviso desaparece solo cuando el cargador empieza a cargar."
+    },
+    "ml_consumption_sensor_missing": {
+      "title": "Predicción de consumo ML en pausa: falta el sensor de consumo de la vivienda",
+      "description": "La predicción de consumo ML está activada, pero no hay ningún sensor de energía de consumo de la vivienda seleccionado. Las versiones anteriores usaban el medidor de importación de red en su lugar. Eso daba una previsión errónea en instalaciones con batería o FV, porque la importación se detiene mientras estas cubren la vivienda.\n\nHSEM planifica con las medias móviles hasta que se seleccione un sensor. Ve a Ajustes → Dispositivos y servicios → HSEM → Configurar → Energía y ML y selecciona un sensor acumulado de energía de consumo de la vivienda (kWh) que excluya la carga de la batería y del VE, o desactiva la predicción de consumo ML. Este aviso desaparece solo después."
     }
   }
 }

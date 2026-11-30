@@ -1,8 +1,8 @@
 """Rolling-average fallback for slots the ML model cannot predict (issue #1494).
 
 The ML history holds only slots with energy above zero.  A slot of the day
-that never has one, for example a grid-import source during the hours the
-battery carries the house, leaves the model without data.  Its prediction is
+that never has one, for example a meter with a gap in its history at those
+hours, leaves the model without data.  Its prediction is
 then the floor ``MIN_PREDICTION_KWH``, a house load of a few watts.
 
 The rolling-average populator runs before the ML populator, so each
