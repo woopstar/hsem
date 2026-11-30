@@ -156,7 +156,12 @@ With `hsem_ml_consumption_enabled` on, the ML model needs
 then the legacy weighted averages are used by design, and the recorder is only
 re-read when the span can be long enough (issue #1355).
 
-- **Check:** `sensor.hsem_plan_explanation_sensor` → `ml_status`. While it is
+- **Check:** `sensor.hsem_plan_explanation_sensor` → `ml_status`.
+  `no_consumption_sensor` means ML is on without a house consumption energy
+  sensor. ML does not use the grid import meter (issue #1497). Select the
+  sensor in **Configure** → **Energy & ML**. Home Assistant shows a repair
+  issue for this too.
+- **Check:** the same attribute for the history. While it is
   `insufficient_history`, `ml_available_history_days` shows the span measured
   so far and `ml_history_ready_at` when the minimum is expected to be reached
   (issue #1365). `recorder_empty` means the energy entity has no usable

@@ -27,6 +27,7 @@ from custom_components.hsem.custom_sensors.hourly_data_populator.consumption imp
     ConsumptionPopulation,
     populate_avg_house_consumption_from_snapshot,
 )
+from custom_components.hsem.ml.consumption_sensor_issue import sync_ml_sensor_issue
 from custom_components.hsem.ml.history_status import MLHistoryState, MLHistoryStatus
 from custom_components.hsem.models.data_quality import DataQuality
 from custom_components.hsem.models.live_state import LiveState
@@ -63,6 +64,14 @@ class CoordinatorLoadForecastMixin(CoordinatorSharedState):
 
     async def _populate_consumption(self, cfg: SensorConfig) -> ConsumptionPopulation:
         """Run ML consumption prediction when enabled, else the avg sensors."""
+        # ML without a house consumption sensor plans with the averages and
+        # says so in a repair issue (issue #1497).
+        self._ml_sensor_issue_raised = sync_ml_sensor_issue(
+            self.hass,
+            self._config_entry.entry_id,
+            cfg,
+            getattr(self, "_ml_sensor_issue_raised", None),
+        )
         if not cfg.ml_consumption_enabled:
             self._ml_history_status = MLHistoryStatus(MLHistoryState.DISABLED)
             return self._populate_from_avg_sensors(cfg)
@@ -122,7 +131,13 @@ class CoordinatorLoadForecastMixin(CoordinatorSharedState):
                 status.describe(cfg.ml_consumption_history_days),
             )
             return ConsumptionPopulation(ok=True, direct_forecast=True)
-        if status.is_waiting_for_history:
+        if status.state is MLHistoryState.NO_CONSUMPTION_SENSOR:
+            async_log(
+                "debug",
+                "[ml] ML consumption is on without a house consumption energy"
+                " sensor — using legacy avg sensors.",
+            )
+        elif status.is_waiting_for_history:
             async_log(
                 "debug",
                 "[ml] ML consumption skipped: %s — using legacy avg sensors"

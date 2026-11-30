@@ -14,6 +14,7 @@
       "energy_out_of_range": "Energy value is outside the allowed range.",
       "entity_not_found": "The selected entity was not found.",
       "entity_unavailable": "The selected entity is currently unavailable. Check the device or service.",
+      "ml_consumption_sensor_required": "Select a house consumption energy sensor to use ML consumption prediction. Grid import is not house consumption when a battery or PV covers part of the load.",
       "hsem_house_consumption_energy_weight_total": "The total of the house consumption energy weights must be 100%.",
       "invalid_energy_value": "Invalid energy value — please enter a number.",
       "invalid_entity_id": "Invalid entity ID format. Expected \"domain.object_id\" with lowercase letters, digits, and underscores.",
@@ -532,7 +533,7 @@
           "hsem_pv_energy_entity": "Optional—cumulative PV production energy meter (kWh).",
           "hsem_battery_ac_power_entity": "Optional—signed power of the battery on the AC side of its inverter (W or kW), positive while charging. Only used for the monthly AC-side round-trip loss. Leave empty when no sensor measures the battery alone: an inverter power that also includes the PV production cannot be used.",
           "hsem_ml_consumption_enabled": "When enabled, uses ridge regression on recorder history instead of rolling averages. Requires 14+ days of history.",
-          "hsem_ml_consumption_energy_entity": "Cumulative house consumption energy meter (kWh). Must exclude battery AND EV charging - use a sensor upstream of both. Falls back to grid import if not set.",
+          "hsem_ml_consumption_energy_entity": "Cumulative house consumption energy meter (kWh). Must exclude battery AND EV charging - use a sensor upstream of both. Required when ML consumption prediction is enabled.",
           "hsem_ml_consumption_history_days": "Days of recorder history for ML training (7–90).",
           "hsem_ml_consumption_net_consumption": "Subtract grid export from import for net house consumption.",
           "hsem_ml_consumption_temperature_entity": "Optional—outdoor temperature sensor in °C. Use an outdoor sensor, not an indoor thermostat.",
@@ -587,6 +588,7 @@
       "energy_out_of_range": "Energy value is outside the allowed range.",
       "entity_not_found": "The selected entity was not found.",
       "entity_unavailable": "The selected entity is currently unavailable. Check the device or service.",
+      "ml_consumption_sensor_required": "Select a house consumption energy sensor to use ML consumption prediction. Grid import is not house consumption when a battery or PV covers part of the load.",
       "hsem_house_consumption_energy_weight_total": "The total of the house consumption energy weights must be 100%.",
       "invalid_energy_value": "Invalid energy value — please enter a number.",
       "invalid_entity_id": "Invalid entity ID format. Expected \"domain.object_id\" with lowercase letters, digits, and underscores.",
@@ -1037,7 +1039,7 @@
           "hsem_pv_energy_entity": "Optional—cumulative PV production energy meter (kWh).",
           "hsem_battery_ac_power_entity": "Optional—signed power of the battery on the AC side of its inverter (W or kW), positive while charging. Only used for the monthly AC-side round-trip loss. Leave empty when no sensor measures the battery alone: an inverter power that also includes the PV production cannot be used.",
           "hsem_ml_consumption_enabled": "When enabled, uses ridge regression on recorder history instead of rolling averages. Requires 14+ days of history.",
-          "hsem_ml_consumption_energy_entity": "Cumulative house consumption energy meter (kWh). Must exclude battery AND EV charging - use a sensor upstream of both. Falls back to grid import if not set.",
+          "hsem_ml_consumption_energy_entity": "Cumulative house consumption energy meter (kWh). Must exclude battery AND EV charging - use a sensor upstream of both. Required when ML consumption prediction is enabled.",
           "hsem_ml_consumption_history_days": "Days of recorder history for ML training (7–90).",
           "hsem_ml_consumption_net_consumption": "Subtract grid export from import for net house consumption.",
           "hsem_ml_consumption_temperature_entity": "Optional—outdoor temperature sensor in °C. Use an outdoor sensor, not an indoor thermostat.",
@@ -1692,6 +1694,10 @@
     "ocpp_charger_blocked": {
       "title": "OCPP charger {cpid} ignores HSEM's start",
       "description": "HSEM started charger {cpid} with a positive charging profile, but it stays in {status} and delivers no power. HSEM retried the recovery for its {handler} device handler 3 times.\n\nCheck the charger's own app or display for a local stop or lock. On a go-e Charger, set the force state back to neutral. This issue clears itself once the charger starts charging."
+    },
+    "ml_consumption_sensor_missing": {
+      "title": "ML consumption prediction is paused: no house consumption sensor",
+      "description": "ML consumption prediction is enabled, but no house consumption energy sensor is selected. Earlier versions used the grid import meter instead. That gave a wrong forecast on sites with a battery or PV, because import stands still while they cover the house.\n\nHSEM plans with the rolling averages until a sensor is selected. Go to Settings → Devices & services → HSEM → Configure → Energy & ML and select a cumulative house consumption energy sensor (kWh) that excludes battery and EV charging, or turn ML consumption prediction off. This issue clears itself after that."
     }
   }
 }

@@ -158,6 +158,7 @@ class CoordinatorSharedState(_Base):
     _live_power_timer_unsub: Callable[[], None] | None
     _load_forecast_recovery_replan_pending: bool
     _ml_history_status: MLHistoryStatus
+    _ml_sensor_issue_raised: bool
     _ml_predictor: ConsumptionPredictor | None
     _net_consumption_ema: float | None
     _next_update: str | None

@@ -108,14 +108,9 @@ async def populate_ml_house_consumption(
     Returns:
         A ``(success, predictor)`` tuple.
     """
-    # Resolve energy entity: dedicated ML entity first, fall back to grid import.
-    energy_entity = cfg.ml_consumption_energy_entity or cfg.grid_import_energy_entity
+    # The house consumption sensor only: grid import is not a fallback (#1497).
+    energy_entity = cfg.ml_consumption_energy_entity
     if not energy_entity:
-        HSEM_LOGGER.warning(
-            "ML populator: no energy entity configured. "
-            "Set ml_consumption_energy_entity or grid_import_energy_entity. "
-            "Falling back to legacy avg sensors."
-        )
         return False, None
 
     slot_minutes = cfg.recommendation_interval_minutes

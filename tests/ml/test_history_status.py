@@ -149,26 +149,24 @@ class TestStatusStore:
         other.ml_consumption_history_days = 14
         assert last_history_status(hass, other).state is MLHistoryState.PENDING
 
-    def test_no_energy_entity_is_a_failure(self) -> None:
+    def test_no_consumption_sensor_has_its_own_state(self) -> None:
+        """ML without the sensor is not a failure to investigate (issue #1497)."""
         hass = cast(HomeAssistant, object())
         cfg = _cfg(energy_entity=None)
         cfg.grid_import_energy_entity = None
         assert history_cache_key(hass, cfg) is None
         status = last_history_status(hass, cfg)
-        assert status.state is MLHistoryState.FAILED
-        assert status.reason == "no energy entity"
+        assert status.state is MLHistoryState.NO_CONSUMPTION_SENSOR
+        assert status.is_waiting_for_history is False
+        assert status.as_attributes()["ml_status"] == "no_consumption_sensor"
 
-    def test_key_falls_back_to_grid_import_entity(self) -> None:
+    def test_grid_import_is_not_a_fallback(self) -> None:
+        """Grid import is not house consumption (issue #1497)."""
         hass = cast(HomeAssistant, object())
         cfg = _cfg(energy_entity=None)
         cfg.grid_import_energy_entity = "sensor.grid_import"
         cfg.ml_consumption_net_consumption = True
         cfg.grid_export_energy_entity = "sensor.grid_export"
-        assert history_cache_key(hass, cfg) == (
-            id(hass),
-            "sensor.grid_import",
-            "sensor.grid_export",
-            True,
-            15,
-            40,
-        )
+        assert history_cache_key(hass, cfg) is None
+        status = last_history_status(hass, cfg)
+        assert status.state is MLHistoryState.NO_CONSUMPTION_SENSOR

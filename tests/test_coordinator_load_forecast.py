@@ -234,6 +234,21 @@ class TestMLHistoryStatusLogging:
         )
 
     @pytest.mark.asyncio
+    async def test_no_consumption_sensor_keeps_the_averages(self) -> None:
+        """ML on without the sensor: averages, one clear line, a repair issue."""
+        coordinator = _ml_coordinator()
+        status = MLHistoryStatus(MLHistoryState.NO_CONSUMPTION_SENSOR)
+
+        log = await _ml_cycle(coordinator, status, ml_ok=False)
+
+        lines = _ml_lines(log)
+        assert len(lines) == 1
+        assert "without a house consumption energy sensor" in lines[0]
+        assert "failed" not in lines[0]
+        assert coordinator._ml_sensor_issue_raised is True
+        assert coordinator._load_forecast_population.direct_forecast is False
+
+    @pytest.mark.asyncio
     async def test_success_logs_the_span(self) -> None:
         coordinator = _ml_coordinator()
         status = MLHistoryStatus(MLHistoryState.READY, 41.0)

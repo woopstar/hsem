@@ -82,15 +82,16 @@ cycle are durable; stale generations must not publish.
 
 ### ML layer (`custom_components/hsem/ml/`)
 
-| File                       | Responsibility                                                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `consumption_predictor.py` | Two-stage ridge: per-(DOW, slot) weighted group means shrunk toward slot-level means, then DOY/temp fitted on the residual |
-| `history_reader.py`        | Queries HA recorder for energy accumulator and instantaneous sensor history                                                |
-| `history_cache.py`         | Per-entity energy history cache: incremental refresh from the last completed slot, daily full read, unit-change tracking   |
-| `statistics_reader.py`     | Hourly long-term statistics (`sum` deltas, `mean`) via `statistics_during_period`; fallback for purged raw states (#1433)  |
-| `slot_deltas.py`           | Per-slot energy deltas from accumulator readings (completed slot ends, then deltas)                                        |
-| `populator.py`             | Bridges ML predictions into `HourlyRecommendation` slots with safety buffer                                                |
-| `average_fallback.py`      | `average_fallback_kwh()`: a slot the model has no data for keeps its rolling average (issue #1494)                         |
+| File                          | Responsibility                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `consumption_predictor.py`    | Two-stage ridge: per-(DOW, slot) weighted group means shrunk toward slot-level means, then DOY/temp fitted on the residual |
+| `history_reader.py`           | Queries HA recorder for energy accumulator and instantaneous sensor history                                                |
+| `history_cache.py`            | Per-entity energy history cache: incremental refresh from the last completed slot, daily full read, unit-change tracking   |
+| `statistics_reader.py`        | Hourly long-term statistics (`sum` deltas, `mean`) via `statistics_during_period`; fallback for purged raw states (#1433)  |
+| `slot_deltas.py`              | Per-slot energy deltas from accumulator readings (completed slot ends, then deltas)                                        |
+| `populator.py`                | Bridges ML predictions into `HourlyRecommendation` slots with safety buffer                                                |
+| `average_fallback.py`         | `average_fallback_kwh()`: a slot the model has no data for keeps its rolling average (issue #1494)                         |
+| `consumption_sensor_issue.py` | Repair issue while ML is on without a house consumption sensor (issue #1497)                                               |
 
 ### Utils layer (`custom_components/hsem/utils/`)
 
@@ -3300,3 +3301,20 @@ Tests: `tests/test_ml_per_slot_forecast.py` (quarter-hour values, hourly slots u
 - `ml/populator.py` is at the 30 KiB limit. New logic goes in its own module.
 
 Tests: `tests/ml/test_average_fallback.py`, `tests/ml/test_consumption_predictor.py::TestConsumptionPredictor::test_weekday_without_samples_takes_the_slot_mean`, `::test_slot_without_any_sample_reports_no_data`.
+
+---
+
+## ML Needs a House Consumption Sensor, Grid Import Is Not a Fallback (issue #1497)
+
+**Bug:** `ml/populator.py` and `ml/history_status.py::history_cache_key` used `cfg.ml_consumption_energy_entity or cfg.grid_import_energy_entity`. With the field empty, ML trained on grid import without telling the user. Import stands still while a battery or PV covers the house, so the model learned a load that was too low (the source behind #1494).
+
+**Rules:**
+
+- ML reads `cfg.ml_consumption_energy_entity` only. Never add a fallback to another meter.
+- Without the sensor the populator returns `(False, None)` and reads nothing. `last_history_status()` returns `MLHistoryState.NO_CONSUMPTION_SENSOR` (`ml_status: no_consumption_sensor`), which is neither a wait nor a failure.
+- `flows/energy_and_ml.py::validate_energy_and_ml_input` rejects ML enabled without the sensor (`ml_consumption_sensor_required`, on the sensor field). It serves the config flow and the options flow.
+- `ml/consumption_sensor_issue.py::sync_ml_sensor_issue()` raises the repair issue `ml_consumption_sensor_missing_<entry_id>` and removes it. `CoordinatorLoadForecastMixin._populate_consumption` calls it every cycle and keeps the result in `_ml_sensor_issue_raised`. The flag starts as `None`: an options change reloads the entry, so a new coordinator must clear the issue its predecessor raised.
+- `hsem_ml_consumption_net_consumption` (import minus export) was made for the grid import source. It is still there and has no sensible meaning with a house consumption sensor. Removing it needs its own issue and migration.
+- This is a behaviour change for an install that had ML on with the field empty: it plans with the averages until a sensor is selected. Add it to the _What changed since 6.3_ section of #1377 at the release.
+
+Tests: `tests/ml/test_consumption_sensor_required.py`, `tests/ml/test_history_status.py::TestStatusStore::test_no_consumption_sensor_has_its_own_state`, `::test_grid_import_is_not_a_fallback`, `tests/test_coordinator_load_forecast.py::TestMLHistoryStatusLogging::test_no_consumption_sensor_keeps_the_averages`.

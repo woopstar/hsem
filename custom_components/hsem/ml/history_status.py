@@ -41,6 +41,9 @@ class MLHistoryState(StrEnum):
     READY = "ready"
     #: The populate failed for a reason other than history length.
     FAILED = "failed"
+    #: ML is on without a house consumption sensor; the legacy averages are
+    #: in use.  Grid import is not a fallback (issue #1497).
+    NO_CONSUMPTION_SENSOR = "no_consumption_sensor"
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,10 +193,11 @@ def history_cache_key(hass: HomeAssistant, cfg: SensorConfig) -> HistoryCacheKey
         cfg: The sensor configuration.
 
     Returns:
-        The key the populator caches under, or ``None`` when neither the ML
-        energy entity nor the grid import energy entity is configured.
+        The key the populator caches under, or ``None`` when no house
+        consumption energy sensor is configured.  The grid import meter is
+        not a fallback (issue #1497).
     """
-    energy_entity = cfg.ml_consumption_energy_entity or cfg.grid_import_energy_entity
+    energy_entity = cfg.ml_consumption_energy_entity
     if not energy_entity:
         return None
     net_enabled = cfg.ml_consumption_net_consumption
@@ -220,13 +224,14 @@ def last_history_status(hass: HomeAssistant, cfg: SensorConfig) -> MLHistoryStat
         cfg: The sensor configuration the populate used.
 
     Returns:
-        The recorded status; :attr:`MLHistoryState.FAILED` when no energy
-        entity is configured; :attr:`MLHistoryState.PENDING` when no populate
-        has run for this configuration yet.
+        The recorded status; :attr:`MLHistoryState.NO_CONSUMPTION_SENSOR`
+        when no house consumption energy sensor is configured;
+        :attr:`MLHistoryState.PENDING` when no populate has run for this
+        configuration yet.
     """
     key = history_cache_key(hass, cfg)
     if key is None:
-        return MLHistoryStatus(MLHistoryState.FAILED, reason="no energy entity")
+        return MLHistoryStatus(MLHistoryState.NO_CONSUMPTION_SENSOR)
     status = _status_by_key.get(key, MLHistoryStatus(MLHistoryState.PENDING))
     # Import and, in net mode, export are read separately; report the larger.
     days = [
