@@ -112,10 +112,9 @@ class ConsumptionPredictor:
         #: Effective source/configuration used for the fitted coefficients.
         #: The populator replaces the predictor whenever this changes so the
         #: retrain gate cannot retain coefficients from another
-        #: entity, net/gross mode, interval, or history context.
+        #: entity, interval, or history context.
         self.training_context: (
-            tuple[str, str | None, bool, int, int, str | None, str | None, float | None]
-            | None
+            tuple[str, int, int, str | None, str | None, float | None] | None
         ) = None
         #: Forecast-temperature diagnostics (issue #918) from the most
         #: recent inference pass — set by the populator, not by predict

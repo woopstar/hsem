@@ -165,7 +165,6 @@ class TestStatusStore:
         hass = cast(HomeAssistant, object())
         cfg = _cfg(energy_entity=None)
         cfg.grid_import_energy_entity = "sensor.grid_import"
-        cfg.ml_consumption_net_consumption = True
         cfg.grid_export_energy_entity = "sensor.grid_export"
         assert history_cache_key(hass, cfg) is None
         status = last_history_status(hass, cfg)

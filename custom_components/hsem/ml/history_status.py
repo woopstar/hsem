@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from custom_components.hsem.models.sensor_config import SensorConfig
 
 #: The effective configuration a populate ran under: ``id(hass)``, energy
-#: entity, export entity (net mode only), net mode, slot minutes, minimum days.
-type HistoryCacheKey = tuple[int, str, str | None, bool, int, int]
+#: entity, slot minutes, minimum days.
+type HistoryCacheKey = tuple[int, str, int, int]
 
 
 class MLHistoryState(StrEnum):
@@ -200,12 +200,9 @@ def history_cache_key(hass: HomeAssistant, cfg: SensorConfig) -> HistoryCacheKey
     energy_entity = cfg.ml_consumption_energy_entity
     if not energy_entity:
         return None
-    net_enabled = cfg.ml_consumption_net_consumption
     return (
         id(hass),
         energy_entity,
-        cfg.grid_export_energy_entity if net_enabled else None,
-        net_enabled,
         cfg.recommendation_interval_minutes,
         cfg.ml_consumption_history_days,
     )
@@ -233,10 +230,7 @@ def last_history_status(hass: HomeAssistant, cfg: SensorConfig) -> MLHistoryStat
     if key is None:
         return MLHistoryStatus(MLHistoryState.NO_CONSUMPTION_SENSOR)
     status = _status_by_key.get(key, MLHistoryStatus(MLHistoryState.PENDING))
-    # Import and, in net mode, export are read separately; report the larger.
-    days = [
-        _statistics_days[(key[0], entity_id)]
-        for entity_id in (key[1], key[2])
-        if entity_id is not None and (key[0], entity_id) in _statistics_days
-    ]
-    return replace(status, statistics_history_days=max(days)) if days else status
+    days = _statistics_days.get((key[0], key[1]))
+    if days is None:
+        return status
+    return replace(status, statistics_history_days=days)

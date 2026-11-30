@@ -49,11 +49,13 @@ from custom_components.hsem.flows.init import (
 )
 from custom_components.hsem.flows.migrations import (  # noqa: F401 — re-exported
     _CHARGE_RATE_BUCKETS,
+    _MINOR_2_DEPRECATED_KEYS,
     _V1_DEPRECATED_KEYS,
     _V1_TO_V2_KEY_RENAMES,
     _V2_NEW_KEY_DEFAULTS,
     _V3_DEPRECATED_KEYS,
     _V4_DEPRECATED_KEYS,
+    _drop_minor_2_keys,
     _migrate_v1_to_v2,
     _migrate_v2_to_v3,
     _migrate_v3_to_v4,
@@ -102,6 +104,8 @@ class HSEMConfigFlow(HSEMRestoreFlow, domain=DOMAIN):  # pyright: ignore[reportG
     """Config flow for HSEM."""
 
     VERSION = 4
+    # Minor 2 drops the ML net consumption option (issue #1501).
+    MINOR_VERSION = 2
 
     async def async_migrate_entry(
         self, hass: HomeAssistant, config_entry: ConfigEntry
@@ -161,18 +165,32 @@ class HSEMConfigFlow(HSEMRestoreFlow, domain=DOMAIN):  # pyright: ignore[reportG
             _remove_v4_battery_schedule_registry_entries(hass, config_entry.entry_id)
             migrated_version = 4
 
-        if migrated_version != original_version:
+        # A minor step keeps the entry version, so backups stay restorable.
+        stored_minor = config_entry.minor_version
+        original_minor = stored_minor if isinstance(stored_minor, int) else 1
+        if original_version < self.VERSION:
+            original_minor = 1
+        migrated_minor = original_minor
+        if migrated_minor < 2:
+            data = _drop_minor_2_keys(data)
+            options = _drop_minor_2_keys(options)
+            migrated_minor = 2
+
+        if migrated_version != original_version or migrated_minor != original_minor:
             hass.config_entries.async_update_entry(
                 config_entry,
                 data=data,
                 options=options,
                 version=migrated_version,
+                minor_version=migrated_minor,
             )
             _LOGGER.info(
-                "Config entry %s migrated from v%s to v%s",
+                "Config entry %s migrated from v%s.%s to v%s.%s",
                 config_entry.entry_id,
                 original_version,
+                original_minor,
                 migrated_version,
+                migrated_minor,
             )
 
         return True

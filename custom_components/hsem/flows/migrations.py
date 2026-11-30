@@ -66,6 +66,15 @@ _V4_DEPRECATED_KEYS: frozenset[str] = frozenset(
     | {f"hsem_batteries_enable_batteries_schedule_{n}_end" for n in (1, 2, 3)}
 )
 
+# ML reads the house consumption energy sensor only (issue #1497), so the
+# "net consumption (import - export)" option subtracted export from a value
+# that already is house consumption.  The option is gone (issue #1501).  It
+# goes in a minor step (4.1 -> 4.2), so the entry version and with it the
+# configuration of existing backups stay valid.
+_MINOR_2_DEPRECATED_KEYS: frozenset[str] = frozenset(
+    {"hsem_ml_consumption_net_consumption"}
+)
+
 # New keys introduced in v2 that did not exist in v1.  When
 # migrating a v1 entry these are backfilled with their defaults.
 _V2_NEW_KEY_DEFAULTS: dict[str, Any] = {
@@ -184,6 +193,15 @@ def _migrate_v3_to_v4(values: dict[str, Any]) -> dict[str, Any]:
     """Remove persisted values for the retired fixed battery schedules."""
     return {
         key: value for key, value in values.items() if key not in _V4_DEPRECATED_KEYS
+    }
+
+
+def _drop_minor_2_keys(values: dict[str, Any]) -> dict[str, Any]:
+    """Remove the persisted value of the retired ML net consumption option."""
+    return {
+        key: value
+        for key, value in values.items()
+        if key not in _MINOR_2_DEPRECATED_KEYS
     }
 
 

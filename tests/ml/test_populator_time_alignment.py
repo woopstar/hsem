@@ -34,9 +34,7 @@ STOCKHOLM = ZoneInfo("Europe/Stockholm")
 NOW = datetime(2026, 8, 20, 12, 0, tzinfo=STOCKHOLM)
 
 type _HistorySample = tuple[datetime, int, float]
-type _TrainingContext = tuple[
-    str, str | None, bool, int, int, str | None, str | None, float | None
-]
+type _TrainingContext = tuple[str, int, int, str | None, str | None, float | None]
 
 
 class _FakeUnits:
@@ -299,8 +297,6 @@ def _history(now: datetime, base: float = 1.0) -> list[_HistorySample]:
 def _cfg(
     *,
     energy_entity: str = "sensor.import",
-    export_entity: str | None = None,
-    net: bool = False,
     temperature_entity: str | None = None,
     history_days: int = 14,
     sequential: bool = False,
@@ -308,8 +304,6 @@ def _cfg(
     cfg = SensorConfig()
     cfg.recommendation_interval_minutes = 15
     cfg.ml_consumption_energy_entity = energy_entity
-    cfg.grid_export_energy_entity = export_entity
-    cfg.ml_consumption_net_consumption = net
     cfg.ml_consumption_temperature_entity = temperature_entity
     cfg.ml_consumption_history_days = history_days
     cfg.ml_consumption_sequential = sequential
@@ -326,8 +320,6 @@ def _training_context(
     assert energy_entity is not None
     return (
         energy_entity,
-        cfg.grid_export_energy_entity if cfg.ml_consumption_net_consumption else None,
-        cfg.ml_consumption_net_consumption,
         cfg.recommendation_interval_minutes,
         cfg.ml_consumption_history_days,
         cfg.ml_consumption_temperature_entity if use_temperature else None,
@@ -394,61 +386,33 @@ async def test_processed_cache_is_config_keyed_and_predictor_resets_with_source(
                 *_history(NOW, 1.0),
                 (NOW - timedelta(days=1), 2, 3.0),
             ],
-            "sensor.export": _history(NOW, 0.2),
             "sensor.other": _history(NOW, 2.0),
         }
     )
-    net_cfg = _cfg(export_entity="sensor.export", net=True)
-
-    success, net_predictor = await _populate(hass, reader, net_cfg, [])
-
-    assert success is True
-    assert net_predictor is not None
-    assert [sample[2] for sample in net_predictor.training_histories[-1]] == [
-        0.8,
-        0.8,
-    ]
-    assert reader.energy_calls == ["sensor.import", "sensor.export"]
-
-    success, cached_predictor = await _populate(
-        hass,
-        reader,
-        net_cfg,
-        [],
-        predictor=net_predictor,
-    )
-
-    assert success is True
-    assert cached_predictor is net_predictor
-    assert cached_predictor is not None
-    assert [sample[2] for sample in cached_predictor.training_histories[-1]] == [
-        0.8,
-        0.8,
-    ]
-    assert reader.energy_calls == ["sensor.import", "sensor.export"]
-
     gross_cfg = _cfg()
-    success, gross_predictor = await _populate(
-        hass,
-        reader,
-        gross_cfg,
-        [],
-        predictor=net_predictor,
-    )
+
+    success, gross_predictor = await _populate(hass, reader, gross_cfg, [])
 
     assert success is True
     assert gross_predictor is not None
-    assert gross_predictor is not net_predictor
     assert [sample[2] for sample in gross_predictor.training_histories[-1]] == [
         1.0,
         1.2,
         3.0,
     ]
-    assert reader.energy_calls == [
-        "sensor.import",
-        "sensor.export",
-        "sensor.import",
-    ]
+    assert reader.energy_calls == ["sensor.import"]
+
+    success, cached_predictor = await _populate(
+        hass,
+        reader,
+        gross_cfg,
+        [],
+        predictor=gross_predictor,
+    )
+
+    assert success is True
+    assert cached_predictor is gross_predictor
+    assert reader.energy_calls == ["sensor.import"]
 
     other_cfg = _cfg(energy_entity="sensor.other")
     success, other_predictor = await _populate(
@@ -467,38 +431,6 @@ async def test_processed_cache_is_config_keyed_and_predictor_resets_with_source(
         2.2,
     ]
     assert reader.energy_calls[-1] == "sensor.other"
-
-
-@pytest.mark.asyncio
-async def test_net_mode_fails_closed_when_export_history_is_unavailable() -> None:
-    cfg = _cfg(export_entity="sensor.export", net=True)
-    reader = _FakeReader({"sensor.import": _history(NOW)})
-    recommendation = _recommendation(NOW + timedelta(minutes=15))
-
-    success, predictor = await _populate(
-        _FakeHass(),
-        reader,
-        cfg,
-        [recommendation],
-    )
-
-    assert success is False
-    assert predictor is None
-    assert recommendation.avg_house_consumption_kwh == 9.9
-    assert reader.energy_calls == ["sensor.import", "sensor.export"]
-    assert reader.actual_calls == []
-
-
-@pytest.mark.asyncio
-async def test_net_mode_fails_closed_without_export_entity_configuration() -> None:
-    cfg = _cfg(net=True)
-    reader = _FakeReader({"sensor.import": _history(NOW)})
-
-    success, predictor = await _populate(_FakeHass(), reader, cfg, [])
-
-    assert success is False
-    assert predictor is None
-    assert reader.energy_calls == []
 
 
 @pytest.mark.asyncio
@@ -663,57 +595,6 @@ def test_predictor_uses_physical_age_and_temperature_identity_across_fold() -> N
 
 
 @pytest.mark.asyncio
-async def test_partially_misaligned_net_history_falls_back_and_is_not_cached() -> None:
-    """Misaligned history never becomes a usable cached history (#780).
-
-    The insufficient outcome is remembered for the retry window only, so
-    the recorder is not queried again on every cycle (#1302).
-    """
-    import_history = _history(NOW)
-    export_history = [
-        (import_history[0][0], import_history[0][1], 0.2),
-        (NOW - timedelta(days=13), 3, 0.3),
-    ]
-    cfg = _cfg(export_entity="sensor.export", net=True)
-    reader = _FakeReader(
-        {
-            "sensor.import": import_history,
-            "sensor.export": export_history,
-        }
-    )
-    hass = _FakeHass()
-
-    first_success, first_predictor = await _populate(hass, reader, cfg, [])
-    second_success, second_predictor = await _populate(
-        hass, reader, cfg, [], now=NOW + timedelta(minutes=1)
-    )
-
-    assert first_success is False
-    assert first_predictor is None
-    assert second_success is False
-    assert second_predictor is None
-    assert reader.energy_calls == ["sensor.import", "sensor.export"]
-    assert populator._processed_history_cache == {}
-
-    retry_success, _retry_predictor = await _populate(
-        hass,
-        reader,
-        cfg,
-        [],
-        now=NOW + INSUFFICIENT_HISTORY_RETRY,
-    )
-
-    assert retry_success is False
-    assert reader.energy_calls == [
-        "sensor.import",
-        "sensor.export",
-        "sensor.import",
-        "sensor.export",
-    ]
-    assert populator._processed_history_cache == {}
-
-
-@pytest.mark.asyncio
 async def test_insufficient_history_is_fetched_once_per_retry_window() -> None:
     """A site still accumulating history pays one recorder fetch per window."""
     cfg = _cfg(history_days=40)
@@ -764,44 +645,6 @@ async def test_history_that_becomes_sufficient_is_used_after_the_retry_window() 
     assert later_predictor is not None
     assert populator._insufficient_history_cache == {}
     assert len(populator._processed_history_cache) == 1
-
-
-@pytest.mark.asyncio
-async def test_net_today_actuals_require_both_physical_meter_slots() -> None:
-    missing_export_slot = NOW - timedelta(minutes=30)
-    aligned_slot = NOW - timedelta(minutes=15)
-    recommendations = [
-        _recommendation(missing_export_slot),
-        _recommendation(aligned_slot),
-    ]
-    cfg = _cfg(export_entity="sensor.export", net=True)
-    reader = _FakeReader(
-        {
-            "sensor.import": _history(NOW, 1.0),
-            "sensor.export": _history(NOW, 0.2),
-        },
-        actuals={
-            "sensor.import": {
-                slot_key(missing_export_slot, 15): 0.4,
-                slot_key(aligned_slot, 15): 0.8,
-            },
-            "sensor.export": {
-                slot_key(aligned_slot, 15): 0.2,
-            },
-        },
-    )
-
-    success, predictor = await _populate(
-        _FakeHass(),
-        reader,
-        cfg,
-        recommendations,
-    )
-
-    assert success is True
-    assert predictor is not None
-    assert [rec.avg_house_consumption_kwh for rec in recommendations] == [0.5, 0.6]
-    assert reader.actual_calls == ["sensor.import", "sensor.export"]
 
 
 @pytest.mark.asyncio
@@ -892,14 +735,8 @@ async def test_get_temperature_history_requests_celsius_normalization() -> None:
 
 
 @pytest.mark.asyncio
-async def test_populate_requests_kwh_normalization_for_energy_reads() -> None:
-    """Energy history/actuals reads must request kWh normalization (#946).
-
-    Without this, a Wh-reporting or unit-less template sensor configured as
-    ``hsem_grid_import_energy_entity`` / ``hsem_grid_export_energy_entity``
-    / ``hsem_ml_consumption_energy_entity`` could silently corrupt the ML
-    consumption model by a factor of 1000.
-    """
+async def test_grid_export_is_never_subtracted_from_house_consumption() -> None:
+    """The house consumption sensor is the only ML source (issue #1501)."""
     hass = _FakeHass()
     reader = _FakeReader(
         {
@@ -914,9 +751,44 @@ async def test_populate_requests_kwh_normalization_for_energy_reads() -> None:
             "sensor.export": {NOW: 0.2},
         },
     )
-    net_cfg = _cfg(export_entity="sensor.export", net=True)
+    cfg = _cfg()
+    cfg.grid_export_energy_entity = "sensor.export"
 
-    await _populate(hass, reader, net_cfg, [])
+    success, predictor = await _populate(hass, reader, cfg, [])
+
+    assert success is True
+    assert predictor is not None
+    assert [sample[2] for sample in predictor.training_histories[-1]] == [
+        1.0,
+        1.2,
+        3.0,
+    ]
+    assert reader.energy_calls == ["sensor.import"]
+    assert reader.actual_calls == ["sensor.import"]
+
+
+@pytest.mark.asyncio
+async def test_populate_requests_kwh_normalization_for_energy_reads() -> None:
+    """Energy history/actuals reads must request kWh normalization (#946).
+
+    Without this, a Wh-reporting or unit-less template sensor configured as
+    ``hsem_ml_consumption_energy_entity`` could silently corrupt the ML
+    consumption model by a factor of 1000.
+    """
+    hass = _FakeHass()
+    reader = _FakeReader(
+        {
+            "sensor.import": [
+                *_history(NOW, 1.0),
+                (NOW - timedelta(days=1), 2, 3.0),
+            ],
+        },
+        actuals={
+            "sensor.import": {NOW: 1.0},
+        },
+    )
+
+    await _populate(hass, reader, _cfg(), [])
 
     assert reader.energy_call_kwargs
     assert all(
@@ -1254,60 +1126,6 @@ async def test_ready_date_inside_the_retry_floor_keeps_the_floor() -> None:
     await _populate(hass, reader, cfg, [], now=NOW + INSUFFICIENT_HISTORY_RETRY)
 
     assert reader.energy_calls == ["sensor.import", "sensor.import"]
-
-
-@pytest.mark.asyncio
-async def test_short_export_history_postpones_the_next_read_to_its_ready_date() -> None:
-    """The export channel's ready date is honoured like the import channel's (#1355)."""
-    cfg = _cfg(export_entity="sensor.export", net=True)
-    reader = _FakeReader({"sensor.import": _history(NOW), "sensor.export": []})
-    ready_at = NOW + timedelta(days=1)
-    reader.ready_at["sensor.export"] = ready_at
-    hass = _FakeHass()
-
-    for now in (NOW, NOW + INSUFFICIENT_HISTORY_RETRY, ready_at - timedelta(hours=1)):
-        success, _predictor = await _populate(hass, reader, cfg, [], now=now)
-        assert success is False
-
-    assert reader.energy_calls == ["sensor.import", "sensor.export"]
-
-    await _populate(hass, reader, cfg, [], now=ready_at)
-
-    assert reader.energy_calls == ["sensor.import", "sensor.export"] * 2
-
-
-@pytest.mark.asyncio
-async def test_short_aligned_net_history_postpones_the_next_read() -> None:
-    """Both channels are long enough but their overlap is not: wait for the overlap."""
-    cfg = _cfg(export_entity="sensor.export", net=True)
-    import_history = [
-        (NOW - timedelta(days=15), 0, 1.0),
-        (NOW - timedelta(days=13), 1, 1.2),
-        (NOW - timedelta(days=12), 2, 1.1),
-    ]
-    export_history = [
-        (NOW - timedelta(days=13), 1, 0.2),
-        (NOW - timedelta(days=12), 2, 0.3),
-    ]
-    reader = _FakeReader(
-        {"sensor.import": import_history, "sensor.export": export_history}
-    )
-    hass = _FakeHass()
-
-    # The overlap starts 13 days ago, so it is 14 days long in one day.
-    ready_at = NOW + timedelta(days=1)
-    for now in (NOW, NOW + INSUFFICIENT_HISTORY_RETRY, ready_at - timedelta(minutes=1)):
-        success, _predictor = await _populate(hass, reader, cfg, [], now=now)
-        assert success is False
-
-    assert reader.energy_calls == ["sensor.import", "sensor.export"]
-    assert list(populator._insufficient_history_cache.values()) == [
-        (NOW, timedelta(days=1))
-    ]
-
-    await _populate(hass, reader, cfg, [], now=ready_at)
-
-    assert reader.energy_calls == ["sensor.import", "sensor.export"] * 2
 
 
 @pytest.mark.asyncio
