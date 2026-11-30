@@ -199,6 +199,13 @@ def test_cutoff_at_the_end_of_charge_soc_is_off() -> None:
     assert grid_charge_cutoff_kwh(inp, 7.0) is None
 
 
+def test_cutoff_above_the_model_capacity_is_off() -> None:
+    # 90 % of 10 kWh rated is 8 kWh above the floor, the model holds 5 kWh.
+    inp = replace(make_winter_day_input(), battery_grid_charge_cutoff_soc_pct=90.0)
+
+    assert grid_charge_cutoff_kwh(inp, 5.0) is None
+
+
 def test_layout_declares_the_blocks_only_with_a_cutoff() -> None:
     plain = build_milp_column_layout(4, 0, fuse_active=False)
     limited = build_milp_column_layout(4, 0, fuse_active=False, grid_charge_cutoff=True)
