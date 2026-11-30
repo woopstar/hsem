@@ -10,8 +10,7 @@ independently unit-testable.
 Usage
 -----
 These functions are called by :class:`HSEMDataUpdateCoordinator` during the
-update cycle.  External code should never need to import from this module
-directly.
+update cycle.
 """
 
 from __future__ import annotations
@@ -428,6 +427,9 @@ def build_planner_input(
             live.huawei_batteries_charging_cutoff_capacity_pct
         )
         or 100.0,
+        battery_grid_charge_cutoff_soc_pct=(
+            live.huawei_batteries_grid_charge_cutoff_soc_pct
+        ),
         battery_max_charge_power_w=_resolve_max_charge_power_w(cfg, live),
         battery_max_discharge_power_w=_resolve_max_discharge_power_w(live),
         battery_charge_efficiency_pct=efficiency.charge_pct,

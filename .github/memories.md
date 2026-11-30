@@ -69,6 +69,7 @@ cycle are durable; stale generations must not publish.
 | `milp/_write_results.py`       | Translates LP solution back into `PlannedSlot` recommendations and energy flows.                                                                                        |
 | `milp/_diagnostics.py`         | Computes MILP diagnostics and violation reports.                                                                                                                        |
 | `milp/_export_cap.py`          | Resolves DNO/inverter grid-export power cap per slot.                                                                                                                   |
+| `milp/_grid_charge_cutoff.py`  | Limits grid-funded charge to the Huawei grid charge cutoff SoC (issue #1496).                                                                                           |
 | `cost_function.py`             | Scores a candidate plan — source of truth for cost math                                                                                                                 |
 | `soc_simulation.py`            | Simulates battery SoC forward through a slot plan                                                                                                                       |
 | `ev_planner.py`                | EV-specific planning logic                                                                                                                                              |
@@ -3318,3 +3319,22 @@ Tests: `tests/ml/test_average_fallback.py`, `tests/ml/test_consumption_predictor
 - This is a behaviour change for an install that had ML on with the field empty: it plans with the averages until a sensor is selected. Add it to the _What changed since 6.3_ section of #1377 at the release.
 
 Tests: `tests/ml/test_consumption_sensor_required.py`, `tests/ml/test_history_status.py::TestStatusStore::test_no_consumption_sensor_has_its_own_state`, `::test_grid_import_is_not_a_fallback`, `tests/test_coordinator_load_forecast.py::TestMLHistoryStatusLogging::test_no_consumption_sensor_keeps_the_averages`.
+
+---
+
+## Grid Charge Stops at the Huawei Grid Charge Cutoff SoC (issue #1496)
+
+**Bug:** the planner knew one charge ceiling, the end-of-charge SoC (`battery_max_soc_pct`). The grid charge cutoff SoC was read into `live.huawei_batteries_grid_charge_cutoff_soc_pct` and only shown as a sensor attribute. With a cutoff of 30 % and an end-of-charge SoC of 100 % the plan grid-charged to 100 %, the inverter stopped at 30 %, and every replan planned the same charge again.
+
+**Rules:**
+
+- `PlannerInput.battery_grid_charge_cutoff_soc_pct` (`float | None`, default `None`) carries the cutoff. `build_planner_input` copies it from the live state as it is.
+- `planner/milp/_grid_charge_cutoff.py::grid_charge_cutoff_kwh()` is the only place that decides whether the limit is on and converts it to model kWh. `None`, non-finite, negative, or at or above the end-of-charge SoC is off, and then the MILP has no extra block and no extra row.
+- The limit is in the MILP only: blocks `above_cutoff_kwh` (`h[t]`) and `above_cutoff_mode` (`u[t]`, binary), four rows per slot. The row that limits is `h[t] − h[t−1] ≤ η_chg · pv_avail[t]`. See `docs/planner-spec.md`, "Grid charge cutoff SoC".
+- Do not go back to one binary per slot with a big-M on the cumulative SoC row ("grid charge allowed in this slot"). It was tried first: HiGHS stopped at the time limit with a gap of 10 to 50 % on a 48-hour horizon. The `h[t]` form closes to under 0.5 %.
+- HSEM never writes the cutoff to the inverter. It is the user's setting.
+- `milp_optimizer.py` and `coordinator_builder.py` are at the 30 KiB limit. Both needed docstring trims for this change. New logic goes in its own module.
+- A new `PlannerInput` field needs `python3 scripts/backtest_harvest.py --refresh-corpus`. Done here.
+- The grid charge maximum power has the same gap (`_resolve_max_charge_power_w` reads it only with phase-aware charging on). Not fixed here.
+
+Tests: `tests/planner/test_milp_grid_charge_cutoff.py`.
