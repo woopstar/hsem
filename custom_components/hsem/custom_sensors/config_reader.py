@@ -622,9 +622,6 @@ def build_sensor_config(
         get_config_value(config_entry, "hsem_ml_consumption_history_days")
     )
     cfg.ml_consumption_history_days = _ml_hist_days if _ml_hist_days is not None else 14
-    cfg.ml_consumption_net_consumption = bool(
-        get_config_value(config_entry, "hsem_ml_consumption_net_consumption")
-    )
     cfg.ml_consumption_sequential = bool(
         get_config_value(config_entry, "hsem_ml_consumption_sequential")
     )

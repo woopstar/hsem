@@ -345,6 +345,13 @@ With ML on and no sensor selected:
 The grid import meter keeps its other uses: daily plan-vs-actual and the
 energy tracking.
 
+The option **Use net consumption (import - export)** is gone (issue #1501).
+It was made for the grid import source. With a house consumption sensor it
+subtracted grid export from a value that already was house consumption, so
+the model learned a load that was too low on slots with export. The sensor
+is now used as it is. A stored value of the option is removed from the
+config entry when HSEM loads (config entry version 4.2).
+
 ### Slot fields in ML mode (issue #1485)
 
 Each slot of `hourly_recommendations` has five consumption fields. In ML mode
@@ -644,8 +651,7 @@ Limits:
 When the raw states of the energy sensor span fewer days than
 `hsem_ml_consumption_history_days`, the time before the oldest raw sample is
 filled from the hourly `sum` statistics of the same sensor, back to the
-90-day window. In net-consumption mode the export sensor gets the same
-treatment.
+90-day window.
 
 - The energy of an hour is the difference between two consecutive hourly
   sums. An hour after a gap in the statistics is skipped, so a gap never

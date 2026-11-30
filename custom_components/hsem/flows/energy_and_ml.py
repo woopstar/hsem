@@ -92,14 +92,6 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
                 }
             ),
             vol.Required(
-                "hsem_ml_consumption_net_consumption",
-                default=bool(
-                    get_config_value(
-                        config_entry, "hsem_ml_consumption_net_consumption"
-                    )
-                ),
-            ): selector({"boolean": {}}),
-            vol.Required(
                 "hsem_ml_consumption_sequential",
                 default=bool(
                     get_config_value(config_entry, "hsem_ml_consumption_sequential")

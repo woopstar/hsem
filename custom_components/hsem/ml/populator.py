@@ -22,7 +22,6 @@ from custom_components.hsem.ml.average_fallback import average_fallback_kwh
 from custom_components.hsem.ml.consumption_predictor import ConsumptionPredictor
 from custom_components.hsem.ml.history_cache import (
     get_energy_history,
-    history_ready_at,
 )
 from custom_components.hsem.ml.history_reader import (
     DEFAULT_MAX_HISTORY_DAYS,
@@ -52,19 +51,16 @@ from custom_components.hsem.utils.datetime_utils import (
     now as hsem_now,
     physical_elapsed,
     slot_key,
-    utc_key,
 )
 from custom_components.hsem.utils.logger import HSEM_LOGGER
 
 type _HistorySample = tuple[datetime, int, float]
 type _HistoryCacheKey = HistoryCacheKey
-type _PredictorContext = tuple[
-    str, str | None, bool, int, int, str | None, str | None, float | None
-]
+type _PredictorContext = tuple[str, int, int, str | None, str | None, float | None]
 
-# Cache final, fully processed history rather than an import-only intermediate.
+# Cache the final, fully processed history.
 # The effective configuration is part of the key so another config entry,
-# source entity, cadence, history window, or net/gross mode cannot reuse it.
+# source entity, cadence or history window cannot reuse it.
 # A refresh goes through ``ml.history_cache``, which keeps each entity's
 # samples and reads only the states since its last completed slot (#1355).
 _processed_history_cache: dict[
@@ -122,20 +118,8 @@ async def populate_ml_house_consumption(
     # Full history fetch — cache the processed series for 60 minutes to avoid
     # hammering the recorder database on every 1–5 minute coordinator cycle.
     now_ts = hsem_now()
-    net_enabled = cfg.ml_consumption_net_consumption
-    export_entity = cfg.grid_export_energy_entity if net_enabled else None
     cache_key = history_cache_key(hass, cfg)
     if cache_key is None:  # pragma: no cover - the entity guard above returned
-        return False, None
-    if net_enabled and not export_entity:
-        record_history_status(
-            cache_key,
-            MLHistoryStatus(MLHistoryState.FAILED, reason="no grid export entity"),
-        )
-        HSEM_LOGGER.warning(
-            "ML populator: net consumption is enabled but no grid export "
-            "energy entity is configured. Falling back to legacy avg sensors."
-        )
         return False, None
     cached = _processed_history_cache.get(cache_key)
     cache_valid = cached is not None and cache_is_fresh(
@@ -166,7 +150,7 @@ async def populate_ml_house_consumption(
             physical_elapsed(now_ts, cached[0]).total_seconds() / 60,
         )
     else:
-        import_result = await get_energy_history(
+        energy_result = await get_energy_history(
             hass,
             reader,
             energy_entity,
@@ -176,16 +160,16 @@ async def populate_ml_house_consumption(
             expected_unit=UnitOfEnergy.KILO_WATT_HOUR,
             now_ts=now_ts,
         )
-        import_history = import_result.samples
-        if not import_history:
+        history = energy_result.samples
+        if not history:
             record_history_status(
                 cache_key,
                 insufficient_history_status(
-                    now_ts, import_result.ready_at, min_days, energy_entity
+                    now_ts, energy_result.ready_at, min_days, energy_entity
                 ),
             )
             next_check = _remember_insufficient(
-                cache_key, now_ts, import_result.ready_at
+                cache_key, now_ts, energy_result.ready_at
             )
             HSEM_LOGGER.info(
                 "ML populator: insufficient history for %s (need %d days); "
@@ -195,59 +179,6 @@ async def populate_ml_house_consumption(
                 next_check.isoformat(),
             )
             return False, None
-
-        history = import_history
-        if net_enabled and export_entity is not None:
-            export_result = await get_energy_history(
-                hass,
-                reader,
-                export_entity,
-                min_days=min_days,
-                max_days=DEFAULT_MAX_HISTORY_DAYS,
-                slot_minutes=slot_minutes,
-                expected_unit=UnitOfEnergy.KILO_WATT_HOUR,
-                now_ts=now_ts,
-            )
-            if export_result.samples:
-                history = _compute_net_consumption(
-                    import_history, export_result.samples
-                )
-                if not _history_meets_minimum_span(history, now_ts, min_days):
-                    aligned_ready_at = history_ready_at(history, min_days)
-                    record_history_status(
-                        cache_key,
-                        insufficient_history_status(
-                            now_ts, aligned_ready_at, min_days, "aligned import/export"
-                        ),
-                    )
-                    next_check = _remember_insufficient(
-                        cache_key, now_ts, aligned_ready_at
-                    )
-                    HSEM_LOGGER.info(
-                        "ML populator: aligned import/export history is "
-                        "insufficient for %d days; next recorder check at %s. "
-                        "Falling back to legacy avg sensors.",
-                        min_days,
-                        next_check.isoformat(),
-                    )
-                    return False, None
-            else:
-                record_history_status(
-                    cache_key,
-                    insufficient_history_status(
-                        now_ts, export_result.ready_at, min_days, str(export_entity)
-                    ),
-                )
-                next_check = _remember_insufficient(
-                    cache_key, now_ts, export_result.ready_at
-                )
-                HSEM_LOGGER.info(
-                    "ML populator: export history unavailable while net "
-                    "consumption is enabled; next recorder check at %s. "
-                    "Falling back to legacy avg sensors.",
-                    next_check.isoformat(),
-                )
-                return False, None
 
         if history:
             _processed_history_cache[cache_key] = (now_ts, history)
@@ -331,8 +262,6 @@ async def populate_ml_house_consumption(
 
     training_context: _PredictorContext = (
         energy_entity,
-        export_entity,
-        net_enabled,
         slot_minutes,
         min_days,
         temperature_entity if use_temp else None,
@@ -427,27 +356,6 @@ async def populate_ml_house_consumption(
     today_actuals = {
         key: value for key, value in today_actuals.items() if math.isfinite(value)
     }
-    if cfg.ml_consumption_net_consumption and cfg.grid_export_energy_entity:
-        export_actuals = await reader.read_today_actuals(
-            entity_id=cfg.grid_export_energy_entity,
-            slot_minutes=slot_minutes,
-            expected_unit=UnitOfEnergy.KILO_WATT_HOUR,
-        )
-        # A missing channel key is unknown, not zero.  Use only physical
-        # slots observed in both meters so recorder gaps cannot silently
-        # become import-only labels in a net-consumption model.
-        aligned_actuals: dict[datetime, float] = {}
-        for physical_key, import_energy in today_actuals.items():
-            if physical_key not in export_actuals:
-                continue
-            export_energy = export_actuals[physical_key]
-            if not math.isfinite(export_energy):
-                continue
-            aligned_actuals[physical_key] = max(
-                import_energy - export_energy,
-                0.01,
-            )
-        today_actuals = aligned_actuals
 
     actual_count = 0
     predicted_count = 0
@@ -702,43 +610,3 @@ def _remember_insufficient(
     window = insufficient_retry_window(now_ts, ready_at)
     _insufficient_history_cache[cache_key] = (now_ts, window)
     return now_ts + window
-
-
-def _history_meets_minimum_span(
-    history: list[_HistorySample],
-    reference_time: datetime,
-    min_days: int,
-) -> bool:
-    """Return whether aligned history can train and spans the configured window."""
-    if len(history) < 2:
-        return False
-    oldest_age_days = max(
-        physical_elapsed(reference_time, timestamp).total_seconds() / 86400.0
-        for timestamp, _slot, _energy in history
-    )
-    return oldest_age_days >= min_days
-
-
-def _compute_net_consumption(
-    import_history: list[_HistorySample],
-    export_history: list[_HistorySample],
-) -> list[_HistorySample]:
-    """Compute net consumption for physical slots present in both channels."""
-    export_map = {
-        utc_key(ts): energy
-        for ts, _slot, energy in export_history
-        if math.isfinite(energy)
-    }
-
-    net: list[_HistorySample] = []
-    for ts, slot, import_energy in import_history:
-        if not math.isfinite(import_energy):
-            continue
-        physical_key = utc_key(ts)
-        if physical_key not in export_map:
-            continue
-        export_energy = export_map[physical_key]
-        net_energy = max(import_energy - export_energy, 0.01)
-        net.append((ts, slot, round(net_energy, 4)))
-
-    return net

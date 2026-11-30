@@ -19,6 +19,7 @@ import pytest
 
 from custom_components.hsem.config_flow import (
     _CHARGE_RATE_BUCKETS,
+    _MINOR_2_DEPRECATED_KEYS,
     _V3_DEPRECATED_KEYS,
     _V4_DEPRECATED_KEYS,
     HSEMConfigFlow,
@@ -30,11 +31,13 @@ ENTRY_ID = "01JHBRS16N1VQM58YSEB88AC90"
 def _make_entry(
     *,
     version: int = 1,
+    minor_version: int = 1,
     data: dict | None = None,
     options: dict | None = None,
 ) -> MagicMock:
     entry = MagicMock()
     entry.version = version
+    entry.minor_version = minor_version
     entry.entry_id = ENTRY_ID
     entry.data = data or {}
     entry.options = options or {}
@@ -252,7 +255,7 @@ async def test_migrate_v3_to_v4_removes_battery_schedule_state_and_entities() ->
 async def test_migrate_v3_to_v4_is_noop_for_already_migrated_entry() -> None:
     """A second migration attempt on an already-v4 entry touches nothing."""
     hass = MagicMock()
-    entry = _make_entry(version=4)
+    entry = _make_entry(version=4, minor_version=HSEMConfigFlow.MINOR_VERSION)
 
     with (
         patch(
@@ -290,3 +293,67 @@ def test_number_platform_exposes_only_functional_controls() -> None:
         "hsem_ev_second_cheap_price_charge_max_price",
     }
     assert all("charge_rate" not in key for key in keys)
+
+
+@pytest.mark.asyncio
+async def test_minor_2_drops_the_ml_net_consumption_option() -> None:
+    """4.1 -> 4.2 removes the retired option and keeps the entry version (#1501)."""
+    kept_data = {"hsem_ml_consumption_enabled": True}
+    kept_options = {"hsem_ml_consumption_history_days": 14}
+    entry = _make_entry(
+        version=4,
+        data={**kept_data, **dict.fromkeys(_MINOR_2_DEPRECATED_KEYS, True)},
+        options={**kept_options, **dict.fromkeys(_MINOR_2_DEPRECATED_KEYS, False)},
+    )
+    hass = MagicMock()
+
+    result = await HSEMConfigFlow().async_migrate_entry(hass, entry)
+
+    assert result is True
+    update = hass.config_entries.async_update_entry.call_args.kwargs
+    assert update["version"] == 4
+    assert update["minor_version"] == 2
+    assert update["data"] == kept_data
+    assert update["options"] == kept_options
+    assert frozenset({"hsem_ml_consumption_net_consumption"}) == (
+        _MINOR_2_DEPRECATED_KEYS
+    )
+
+
+@pytest.mark.asyncio
+async def test_older_major_version_also_takes_the_minor_step() -> None:
+    """An entry below v4 ends at 4.2 whatever minor version it stored."""
+    entry = _make_entry(
+        version=3,
+        minor_version=7,
+        options={"hsem_ml_consumption_net_consumption": True, "keep": 1},
+    )
+    hass = MagicMock()
+
+    with (
+        patch(
+            "custom_components.hsem.config_flow.er.async_get", return_value=MagicMock()
+        ),
+        patch(
+            "custom_components.hsem.config_flow.er.async_entries_for_config_entry",
+            return_value=[],
+        ),
+    ):
+        assert await HSEMConfigFlow().async_migrate_entry(hass, entry) is True
+
+    update = hass.config_entries.async_update_entry.call_args.kwargs
+    assert update["version"] == 4
+    assert update["minor_version"] == 2
+    assert update["options"] == {"keep": 1}
+
+
+@pytest.mark.asyncio
+async def test_entry_without_an_integer_minor_version_is_treated_as_minor_1() -> None:
+    entry = _make_entry(version=4, options={"keep": 1})
+    entry.minor_version = None
+    hass = MagicMock()
+
+    assert await HSEMConfigFlow().async_migrate_entry(hass, entry) is True
+
+    update = hass.config_entries.async_update_entry.call_args.kwargs
+    assert update["minor_version"] == 2

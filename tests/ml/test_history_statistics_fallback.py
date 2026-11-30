@@ -24,9 +24,7 @@ from custom_components.hsem.ml.history_cache import get_energy_history
 from custom_components.hsem.ml.history_reader import HistoryReader, HistoryResult
 from custom_components.hsem.ml.history_status import (
     MLHistoryState,
-    MLHistoryStatus,
     last_history_status,
-    record_history_status,
 )
 from custom_components.hsem.utils.datetime_utils import utc_key
 from tests.ml.test_history_cache import (
@@ -412,21 +410,6 @@ async def test_ml_status_without_statistics_is_unchanged() -> None:
     status = last_history_status(cast(HomeAssistant, hass), cfg)
     assert status.state is MLHistoryState.RECORDER_EMPTY
     assert status.as_attributes()["ml_statistics_history_days"] == pytest.approx(0.0)
-
-
-def test_net_mode_reports_the_larger_statistics_share() -> None:
-    hass = cast(HomeAssistant, _FakeHass())
-    cfg = _cfg(export_entity="sensor.export", net=True)
-    key = history_status.history_cache_key(hass, cfg)
-    assert key is not None
-    record_history_status(key, MLHistoryStatus(MLHistoryState.READY, 20.0))
-    history_status.record_statistics_days(hass, "sensor.import", 4.0)
-    history_status.record_statistics_days(hass, "sensor.export", 6.5)
-
-    status = last_history_status(hass, cfg)
-
-    assert status.statistics_history_days == pytest.approx(6.5)
-    assert status.available_history_days == pytest.approx(20.0)
 
 
 def test_status_before_any_read_has_no_statistics_share() -> None:

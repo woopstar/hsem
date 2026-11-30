@@ -3315,7 +3315,7 @@ Tests: `tests/ml/test_average_fallback.py`, `tests/ml/test_consumption_predictor
 - Without the sensor the populator returns `(False, None)` and reads nothing. `last_history_status()` returns `MLHistoryState.NO_CONSUMPTION_SENSOR` (`ml_status: no_consumption_sensor`), which is neither a wait nor a failure.
 - `flows/energy_and_ml.py::validate_energy_and_ml_input` rejects ML enabled without the sensor (`ml_consumption_sensor_required`, on the sensor field). It serves the config flow and the options flow.
 - `ml/consumption_sensor_issue.py::sync_ml_sensor_issue()` raises the repair issue `ml_consumption_sensor_missing_<entry_id>` and removes it. `CoordinatorLoadForecastMixin._populate_consumption` calls it every cycle and keeps the result in `_ml_sensor_issue_raised`. The flag starts as `None`: an options change reloads the entry, so a new coordinator must clear the issue its predecessor raised.
-- `hsem_ml_consumption_net_consumption` (import minus export) was made for the grid import source. It is still there and has no sensible meaning with a house consumption sensor. Removing it needs its own issue and migration.
+- `hsem_ml_consumption_net_consumption` (import minus export) was made for the grid import source. Removed in issue #1501.
 - This is a behaviour change for an install that had ML on with the field empty: it plans with the averages until a sensor is selected. Add it to the _What changed since 6.3_ section of #1377 at the release.
 
 Tests: `tests/ml/test_consumption_sensor_required.py`, `tests/ml/test_history_status.py::TestStatusStore::test_no_consumption_sensor_has_its_own_state`, `::test_grid_import_is_not_a_fallback`, `tests/test_coordinator_load_forecast.py::TestMLHistoryStatusLogging::test_no_consumption_sensor_keeps_the_averages`.
@@ -3338,3 +3338,20 @@ Tests: `tests/ml/test_consumption_sensor_required.py`, `tests/ml/test_history_st
 - The grid charge maximum power has the same gap (`_resolve_max_charge_power_w` reads it only with phase-aware charging on). Not fixed here.
 
 Tests: `tests/planner/test_milp_grid_charge_cutoff.py`.
+
+---
+
+## The ML Net Consumption Option Is Gone (issue #1501)
+
+**Bug:** with `hsem_ml_consumption_net_consumption` on, `ml/populator.py` subtracted grid export from the ML history and from today's actuals. Since #1497 that history is the house consumption sensor, so the model learned a load that was too low on every slot with export.
+
+**Rules:**
+
+- ML history and today's actuals are the house consumption energy sensor as it is. Never subtract or add another meter.
+- `HistoryCacheKey` is `(id(hass), energy entity, slot minutes, minimum days)`. The predictor's training context lost the export entity and the net flag too. A test double that builds either tuple must match.
+- The stored key is dropped in a **minor** config entry step, 4.1 to 4.2 (`HSEMConfigFlow.MINOR_VERSION = 2`, `flows/migrations.py::_drop_minor_2_keys`). A major step would make the configuration of every existing backup unrestorable, because `utils/backup.py::check_configuration_version` wants the same entry version and accepts an older minor version. Use a minor step when a key is only removed or added.
+- `HSEMConfigFlow.async_migrate_entry` runs the minor step after the major steps. An entry that came from an older major version always takes it, whatever minor version it stored.
+- A 4.1 backup restored on 4.2 brings the key back in the options. Nothing reads it.
+- The grid export meter keeps its other uses.
+
+Tests: `tests/test_config_flow_migrate_unique_ids.py::test_minor_2_drops_the_ml_net_consumption_option`, `::test_older_major_version_also_takes_the_minor_step`, `tests/ml/test_populator_time_alignment.py::test_grid_export_is_never_subtracted_from_house_consumption`.
