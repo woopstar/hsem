@@ -20,6 +20,9 @@ from typing import override
 
 import numpy as np
 
+#: Lowest prediction per slot in kWh.  Also the value of a slot without data.
+MIN_PREDICTION_KWH = 0.001
+
 type _SampleFingerprint = tuple[
     datetime, int, int, int, float, float | None, float | None, float | None
 ]
@@ -97,6 +100,9 @@ class ConsumptionPredictor:
         # Raw per-group data for uncertainty estimation.
         # Maps (dow, slot) → list[(age_days, energy_kwh), ...]
         self._raw_groups: dict[tuple[int, int], list[tuple[float, float]]] = {}
+
+        # Slots of the day with a sample on any weekday in the last fit.
+        self._trained_slots: frozenset[int] = frozenset()
 
         self._last_fit_samples: int = 0
         self._last_fit_time: datetime | None = None
@@ -477,7 +483,7 @@ class ConsumptionPredictor:
         if self._use_sequential:
             pred += float(self._coef[self._lag_offset]) * prev_energy
 
-        return max(pred, 0.001)
+        return max(pred, MIN_PREDICTION_KWH)
 
     # ------------------------------------------------------------------
     # Fitting
@@ -528,7 +534,7 @@ class ConsumptionPredictor:
         }
 
         coef = np.zeros(self._n_features, dtype=np.float64)
-        floor = 0.001
+        floor = MIN_PREDICTION_KWH
         for g in range(self._n_onehot):
             wg = group_w.get(g, 0.0)
             if wg > 1e-12:
@@ -538,7 +544,11 @@ class ConsumptionPredictor:
                 shrunk = (wg * gbar + self._alpha * prior) / (wg + self._alpha)
                 coef[g] = max(shrunk, floor)
             else:
-                coef[g] = floor
+                # A weekday without samples for this slot takes the slot's
+                # mean over the other weekdays.  The floor is left for a slot
+                # no weekday has a sample for (issue #1494).
+                coef[g] = max(slot_mean.get(g % self._slots_per_day, floor), floor)
+        self._trained_slots = frozenset(slot_mean)
 
         # --- Stage 2: continuous features on the residual --------------
         resid = y - onehot_cols @ coef[: self._n_onehot]
@@ -628,6 +638,20 @@ class ConsumptionPredictor:
     @property
     def trained(self) -> bool:
         return self._coef is not None
+
+    def has_slot_data(self, slot: int) -> bool:
+        """Return whether the last fit had a sample for this slot of the day.
+
+        A slot without one on any weekday has nothing to predict from: its
+        prediction is the floor ``MIN_PREDICTION_KWH`` (issue #1494).
+
+        Args:
+            slot: Slot index within the day.
+
+        Returns:
+            ``True`` when at least one weekday had a sample for the slot.
+        """
+        return slot in self._trained_slots
 
     @property
     def group_count(self) -> int:

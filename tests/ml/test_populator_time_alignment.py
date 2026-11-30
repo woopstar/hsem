@@ -253,6 +253,10 @@ class _FakePredictor:
     def _weighted_std(_samples: list[tuple[float, float]]) -> float:
         return 0.0
 
+    @staticmethod
+    def has_slot_data(_slot: int) -> bool:
+        return True
+
 
 @pytest.fixture(autouse=True)
 def _ha_local_timezone():
