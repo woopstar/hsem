@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 
+from custom_components.hsem.ml.average_fallback import average_fallback_kwh
 from custom_components.hsem.ml.consumption_predictor import ConsumptionPredictor
 from custom_components.hsem.ml.history_cache import (
     get_energy_history,
@@ -455,6 +456,7 @@ async def populate_ml_house_consumption(
 
     actual_count = 0
     predicted_count = 0
+    average_count = 0
 
     # Sequential mode follows the real recommendation instants in UTC order.
     # This naturally skips spring's nonexistent hour and preserves both
@@ -610,6 +612,13 @@ async def populate_ml_house_consumption(
                     temp_value,
                     wind_value,
                 )
+            # No data for the slot: keep its rolling average (issue #1494).
+            average = average_fallback_kwh(
+                predictor, slot_index, mean, rec.avg_house_consumption_kwh
+            )
+            if average is not None:
+                mean, std = average, 0.0
+                average_count += 1
             rel_uncertainty = std / mean if mean > 0 else 0.0
             if rel_uncertainty < 0.1:
                 safety_factor = 0.0
@@ -633,11 +642,12 @@ async def populate_ml_house_consumption(
         rec.avg_house_consumption_kwh = per_slot_kwh
 
     HSEM_LOGGER.info(
-        "ML populator: populated %d slots (%d actuals, %d predicted,"
-        " buffer ×0=%d, ×0.5=%d, ×1=%d).",
+        "ML populator: populated %d slots (%d actuals, %d predicted, of"
+        " which %d from the rolling average, buffer ×0=%d, ×0.5=%d, ×1=%d).",
         len(recommendations),
         actual_count,
         predicted_count,
+        average_count,
         buffer_0,
         buffer_05,
         buffer_1,

@@ -90,6 +90,7 @@ cycle are durable; stale generations must not publish.
 | `statistics_reader.py`     | Hourly long-term statistics (`sum` deltas, `mean`) via `statistics_during_period`; fallback for purged raw states (#1433)  |
 | `slot_deltas.py`           | Per-slot energy deltas from accumulator readings (completed slot ends, then deltas)                                        |
 | `populator.py`             | Bridges ML predictions into `HourlyRecommendation` slots with safety buffer                                                |
+| `average_fallback.py`      | `average_fallback_kwh()`: a slot the model has no data for keeps its rolling average (issue #1494)                         |
 
 ### Utils layer (`custom_components/hsem/utils/`)
 
@@ -3283,3 +3284,19 @@ Tests: `tests/models/test_energy_tracker.py`, `tests/models/test_energy_tracker_
 **What changes in a plan:** nothing in legacy mode (empty `load_forecast_slots`) and nothing at 60-minute slots. With ML at sub-hourly slots the planned house load now follows the forecast of each slot. Four equal windows blend to their value when the weights sum to 100, which the options flow enforces, so the old representation is a valid reference for a forecast that is flat within the hour.
 
 Tests: `tests/test_ml_per_slot_forecast.py` (quarter-hour values, hourly slots unchanged, DST fall-back), `tests/test_ml_window_averages.py`, `tests/planner/test_direct_load_forecast.py`, `tests/test_coordinator_load_forecast.py::TestMLReplacesTheForecastOnly`, `tests/test_load_forecast_readiness.py` (direct signature), `tests/ml/test_populator_time_alignment.py::test_only_the_forecast_is_written_and_only_when_complete`, `tests/backtest/test_attribution.py::TestRealizedForecasts::test_realized_hours_drop_the_per_slot_load_forecast`.
+
+---
+
+## ML Slots Without History Keep the Rolling Average (issue #1494)
+
+**Bug:** with ML on, 24 night slots in a row were planned at 0.0011 kWh per quarter (about 4 W). `0.0011` is the predictor's floor `0.001` plus the 10 % buffer of a group with fewer than two samples. The ML history drops every slot with a zero delta (`slot_deltas.py`, `hourly_energy_to_slots`), so an energy entity that stands still at the same hours every day (grid import while the battery carries the night) leaves those slots without samples. `_fit` gave an empty (DOW, slot) group the floor.
+
+**Rules:**
+
+- `ConsumptionPredictor._fit`: an empty (DOW, slot) group takes the slot's weighted mean over the other weekdays. Only a slot no weekday has a sample for stays on `MIN_PREDICTION_KWH`.
+- `ConsumptionPredictor.has_slot_data(slot)` says whether the last fit had a sample for the slot. A test double of the predictor needs it too.
+- `ml/average_fallback.py::average_fallback_kwh()` decides per future slot in `ml/populator.py`: no slot data, or a prediction on the floor, keeps `rec.avg_house_consumption_kwh` as the rolling-average populator wrote it, with no safety buffer. An average that is not finite or not above the floor is not used. This depends on the averages running first in ML mode (issue #1485).
+- Do not start feeding zero deltas to the model to fix this. A flat meter and a recorder gap look the same in the states.
+- `ml/populator.py` is at the 30 KiB limit. New logic goes in its own module.
+
+Tests: `tests/ml/test_average_fallback.py`, `tests/ml/test_consumption_predictor.py::TestConsumptionPredictor::test_weekday_without_samples_takes_the_slot_mean`, `::test_slot_without_any_sample_reports_no_data`.

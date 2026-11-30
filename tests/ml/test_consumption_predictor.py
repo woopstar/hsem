@@ -94,6 +94,36 @@ class TestConsumptionPredictor:
         assert p.predict(0, 0, NOW) == pytest.approx(0.5, rel=0.1)
         assert p.predict(32, 0, NOW) == pytest.approx(3.0, rel=0.1)
 
+    def test_weekday_without_samples_takes_the_slot_mean(self) -> None:
+        """An empty (DOW, slot) group must not predict the floor (issue #1494).
+
+        Slot 8 has samples on every weekday but today's.  The slot's mean
+        over the other weekdays is the prediction, not 0.001 kWh.
+        """
+        p = _predictor(decay_days=14.0, alpha=0.1, slots_per_day=96)
+        other_weekdays = [d for d in range(1, 15) if d % 7 != 0]
+        p.train([_mk(d, 8, 0.3) for d in other_weekdays], NOW)
+
+        assert p.has_slot_data(8)
+        assert p.predict(8, 0, NOW) == pytest.approx(0.3, rel=0.05)
+        # No sample for today's weekday: 20 % uncertainty on the slot mean.
+        mean, std = p.predict_with_std(8, 0, NOW)
+        assert std == pytest.approx(mean * 0.2)
+
+    def test_slot_without_any_sample_reports_no_data(self) -> None:
+        """A slot no weekday has a sample for stays on the floor and says so."""
+        from custom_components.hsem.ml.consumption_predictor import (
+            MIN_PREDICTION_KWH,
+        )
+
+        p = _predictor(decay_days=14.0, alpha=0.1, slots_per_day=96)
+        assert not p.has_slot_data(8)
+        p.train([_mk(d, 8, 0.3) for d in range(1, 15)], NOW)
+
+        assert p.has_slot_data(8)
+        assert not p.has_slot_data(9)
+        assert p.predict(9, 0, NOW) == pytest.approx(MIN_PREDICTION_KWH, abs=1e-3)
+
     def test_time_decay(self) -> None:
         """A stale observation must be pulled toward fresher behaviour.
 

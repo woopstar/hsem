@@ -294,6 +294,33 @@ For slots that have already passed today, the predictor uses actual meter
 readings from the energy sensor instead of predictions. This anchors
 the battery SoC simulation to reality.
 
+### Slots without history (issue #1494)
+
+The history holds only slots with energy above zero. A slot whose meter did
+not move is left out, because a flat reading cannot be told from a recorder
+gap. Two cases follow from that.
+
+**A weekday without samples for a slot.** The (DOW, slot) group is empty. Its
+coefficient is the slot's weighted mean over the other weekdays, the same
+prior the shrinkage uses for a sparse group.
+
+**A slot without samples on any weekday.** The model has nothing to predict
+from, and its prediction is the floor of 0.001 kWh per slot. This happens when
+the energy entity stands still at the same hours every day. The usual case is
+grid import as the source in a house where the battery carries the load
+through the night: import is zero, so the night never enters the history. For
+such a slot the planner keeps the blended rolling average (the value legacy
+mode would have used), without a safety buffer. The same applies when weather
+or season terms push a prediction down to the floor.
+
+Before this fix both cases gave 0.0011 kWh per 15-minute slot (the floor plus
+a 10 % buffer), about 4 W, and the planner saw a house without load.
+
+The log line `ML populator: populated N slots (... of which M from the rolling
+average ...)` counts the slots that kept the average. A high count every night
+means the energy entity does not measure house consumption at those hours.
+Point `ml_consumption_energy_entity` at a house consumption meter then.
+
 ### Slot fields in ML mode (issue #1485)
 
 Each slot of `hourly_recommendations` has five consumption fields. In ML mode
