@@ -65,6 +65,9 @@ from custom_components.hsem.planner.milp._battery_target import (
 from custom_components.hsem.planner.milp._grid_charge_cutoff import (
     grid_charge_cutoff_kwh,
 )
+from custom_components.hsem.planner.milp._grid_charge_power import (
+    grid_charge_limit_per_slot_kwh,
+)
 from custom_components.hsem.planner.milp_optimizer import (
     CANDIDATE_MILP,
     is_scipy_available,
@@ -313,6 +316,7 @@ def generate_candidates(
             solver_time_limit_s=inp.planner_solver_time_limit_s,
             load_reserve=cost_weights.load_reserve if cost_weights else None,
             grid_charge_cutoff_kwh=grid_charge_cutoff_kwh(inp, usable_kwh),
+            grid_charge_limit_kwh=grid_charge_limit_per_slot_kwh(inp),
         )
         log_planner(
             "debug",

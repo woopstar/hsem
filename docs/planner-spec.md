@@ -2907,6 +2907,49 @@ cutoff to the inverter.
 - `None`, a non-finite value, or a cutoff at or above the end-of-charge SoC
   declares no block and no row.
 
+### Grid charge maximum power (issue #1500)
+
+Huawei has two charge power limits. The maximum charging power is the limit
+for any charging (`battery_max_charge_power_w`, the model's
+`max_charge_per_slot`). The grid charge maximum power
+(`battery_max_grid_charge_power_w`) limits charging from the grid. PV still
+charges at up to the full charging power. The inverter enforces both, so a
+plan that grid-charges faster counts on energy the slot will not deliver.
+
+`grid_charge_limit_per_slot_kwh()` (`planner/milp/_grid_charge_power.py`)
+converts the limit to stored energy per slot, `G`, on the same basis as
+`max_charge_per_slot` (after the charge loss). The limit is off when the
+value is `None`, non-finite or not above zero, or sits at or above the
+maximum charging power.
+
+`pv_avail[t]` is fixed input, so the limit needs no row and no column. It
+lowers the upper bound of the charge column of each slot:
+
+```text
+ec[t] ≤ min(max_charge_per_slot, η_chg · pv_avail[t] + G)
+```
+
+- A slot without PV surplus stores at most `G`.
+- A slot with PV surplus stores its PV funded charge plus `G`, up to
+  `max_charge_per_slot`.
+- The bound is a ceiling on a column that already had one, so the limit
+  never makes a model infeasible and costs no solve time.
+
+The planner input carries no limit while phase-aware charging is on
+(`hsem_phase_aware_charging_enabled`). HSEM then writes the entity itself,
+every cycle, from the live phase headroom. Reading that value back would make
+a small write the ceiling of the next plan, the feedback loop of issue #592.
+
+A value of zero is treated as no limit, not as "no grid charging".
+
+#### Invariants for tests
+
+- With a limit below the maximum charging power, no slot without PV surplus
+  charges more than `G`.
+- A slot with PV surplus charges at most its PV funded charge plus `G`.
+- `None`, a non-finite value, zero, a negative value, or a limit at or above
+  the maximum charging power leaves every bound at `max_charge_per_slot`.
+
 ### Grid import power limit (main fuse / tariff protection)
 
 When `main_fuse_amps` is provided and > 0, the MILP adds a **soft**

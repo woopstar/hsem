@@ -65,6 +65,7 @@ def solve_milp(
     solver_time_limit_s: float = _SOLVER_TIME_LIMIT_S,
     load_reserve: LoadReservePlan | None = None,
     grid_charge_cutoff_kwh: float | None = None,
+    grid_charge_limit_kwh: float | None = None,
 ) -> tuple[list[PlannedSlot], dict] | None:
     """Solve the LP and return a deep-copy slot list with MILP recommendations.
 
@@ -88,8 +89,7 @@ def solve_milp(
     - ``ev_total_planned_load_kwh`` — total EV AC load (sum of planned + accounted).
     - ``ev_charger_calculated_power`` — target AC power (W) for the primary EV charger.
     - ``ev_second_charger_calculated_power`` — target AC power (W) for the second EV.
-    - ``estimated_net_consumption_kwh`` — recomputed after EV decisions.
-    - ``estimated_cost_currency`` — recomputed after EV decisions.
+    - ``estimated_net_consumption_kwh`` and ``estimated_cost_currency``.
 
     The SoC simulation (:func:`~soc_simulation.simulate_soc`) must be run
     by the caller **after** receiving these slots with
@@ -151,10 +151,8 @@ def solve_milp(
             Main fuse/breaker rating in amps.  When provided and > 0, a soft
             constraint limits total grid import power per slot to
             ``main_fuse_amps * 230 * main_fuse_phases / 1000`` kWh per hour.
-            A penalty variable ``gi_pen[t]`` absorbs any excess, preventing
-            infeasibility when house base load alone exceeds the fuse rating.
-            When EV co-optimisation is also active, hard per-phase rows are
-            added (see ``_phase_fuse.py`` and the planner spec).
+            With EV co-optimisation, hard per-phase rows are added (see
+            ``_phase_fuse.py`` and the planner spec).
             ``None`` or 0 disables the constraint.
         main_fuse_phases:
             Electrical phase count (1 or 3), the multiplier in the formula
@@ -183,6 +181,8 @@ def solve_milp(
             Pre-peak load reserves (issue #1361): soft rows.  ``None`` = off.
         grid_charge_cutoff_kwh:
             Grid charge cutoff in model kWh (issue #1496).  ``None`` = off.
+        grid_charge_limit_kwh:
+            Grid-funded charge per slot in kWh (issue #1500).  ``None`` = off.
 
     Returns:
         A tuple ``(slots, diagnostics)`` where ``slots`` is a list of
@@ -559,6 +559,7 @@ def solve_milp(
         soc_floor_per_slot=[slots[i].discharge_reserve_kwh for i in future_idx],
         load_reserve=reserve_rows,
         grid_charge_cutoff_kwh=grid_charge_cutoff_kwh,
+        grid_charge_limit_kwh=grid_charge_limit_kwh,
     )
 
     # Solver-native whole-amp EV lattice (issue #797): link ev_c[t] to the

@@ -6,11 +6,6 @@ Build typed dataclass instances (``PlannerInput``, ``HourlyRecommendation``, …
 from raw coordinator state.  **No HA runtime dependencies** — all functions
 here accept plain Python values and return plain dataclasses, making them
 independently unit-testable.
-
-Usage
------
-These functions are called by :class:`HSEMDataUpdateCoordinator` during the
-update cycle.
 """
 
 from __future__ import annotations
@@ -431,6 +426,7 @@ def build_planner_input(
             live.huawei_batteries_grid_charge_cutoff_soc_pct
         ),
         battery_max_charge_power_w=_resolve_max_charge_power_w(cfg, live),
+        battery_max_grid_charge_power_w=live.huawei_batteries_grid_charge_setting_w,
         battery_max_discharge_power_w=_resolve_max_discharge_power_w(live),
         battery_charge_efficiency_pct=efficiency.charge_pct,
         battery_discharge_efficiency_pct=efficiency.discharge_pct,

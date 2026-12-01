@@ -22,6 +22,9 @@ from custom_components.hsem.planner.milp._ev_constraints import (
 from custom_components.hsem.planner.milp._grid_charge_cutoff import (
     add_grid_charge_cutoff_rows,
 )
+from custom_components.hsem.planner.milp._grid_charge_power import (
+    charge_upper_bounds,
+)
 from custom_components.hsem.planner.milp._layout import (
     MilpColumnLayout,
     build_milp_column_layout,
@@ -87,6 +90,7 @@ def _build_constraints(
     soc_floor_per_slot: Sequence[float] | None = None,
     load_reserve: Sequence[LoadReserveRows] = (),
     grid_charge_cutoff_kwh: float | None = None,
+    grid_charge_limit_kwh: float | None = None,
 ) -> dict:
     """Build all LP constraint matrices and variable bounds.
 
@@ -108,6 +112,10 @@ def _build_constraints(
     ``grid_charge_cutoff_kwh`` (issue #1496) is the grid charge cutoff SoC in
     model kWh.  It adds the rows of ``_grid_charge_cutoff.py`` when the
     layout declares the ``above_cutoff_mode`` block.  ``None`` adds nothing.
+
+    ``grid_charge_limit_kwh`` (issue #1500) is the grid-funded charge one
+    slot may store.  It lowers the upper bound of ``ec[t]`` to that plus the
+    slot's PV-funded charge.  ``None`` changes nothing.
 
     Returns a dict with keys:
         ``A_eq``, ``b_eq``, ``A_ub``, ``b_ub``, ``bounds``,
@@ -503,6 +511,17 @@ def _build_constraints(
             None if battery_target is None else battery_target.grid_export_floor
         ),
         load_reserve_slack_bounds=load_reserve_slack_bounds(load_reserve),
+        charge_ub_per_slot=(
+            None
+            if grid_charge_limit_kwh is None
+            else charge_upper_bounds(
+                m,
+                max_charge_per_slot=max_charge_per_slot,
+                pv_avail=pv_avail,
+                charge_eff=charge_eff,
+                grid_charge_limit_kwh=grid_charge_limit_kwh,
+            )
+        ),
     )
 
     return {

@@ -13,10 +13,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from homeassistant.exceptions import HomeAssistantError
+
 from custom_components.hsem.models.live_state import LiveState
 from custom_components.hsem.models.sensor_config import SensorConfig
 from custom_components.hsem.utils.conversion import convert_to_float
-from custom_components.hsem.utils.ha_helpers import entity_attribute_float
+from custom_components.hsem.utils.ha_helpers import (
+    entity_attribute_float,
+    ha_get_entity_state_and_convert,
+)
 
 
 def read_max_discharge_power(
@@ -70,3 +75,34 @@ def read_max_charge_power_limit(
     state.huawei_batteries_max_charge_power_limit_w = entity_attribute_float(
         sensor, cfg.huawei_solar_batteries_maximum_charging_power, "max"
     )
+    state.huawei_batteries_grid_charge_setting_w = _grid_charge_setting_w(sensor, cfg)
+
+
+def _grid_charge_setting_w(
+    sensor: Any,  # NOSONAR -- HA internal type; circular import risk
+    cfg: SensorConfig,
+) -> float | None:
+    """Return the user's grid charge maximum power for the planner (issue #1500).
+
+    The entity is optional, so an unconfigured or unreadable one is no limit
+    and never a missing entity.  With phase-aware charging on HSEM writes the
+    entity from the live phase headroom every cycle (issue #831).  Reading
+    that back would make a small write the ceiling of the next plan, so the
+    planner gets no limit then.
+
+    Args:
+        sensor: The working-mode sensor, used for ``hass`` access.
+        cfg: Current sensor configuration.
+
+    Returns:
+        The entity's state in Watts, or ``None``.
+    """
+    entity_id = cfg.huawei_solar_batteries_grid_charge_maximum_power
+    if cfg.phase_aware_charging_enabled or not entity_id:
+        return None
+    try:
+        return convert_to_float(
+            ha_get_entity_state_and_convert(sensor, entity_id, "float", 3)
+        )
+    except HomeAssistantError, ValueError, TypeError, AttributeError:
+        return None
