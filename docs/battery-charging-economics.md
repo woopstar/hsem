@@ -124,6 +124,31 @@ $$
 
 The **$2 \times$ denominator is mandatory**. It accounts for one full round-trip: a complete charge and discharge moves $2 \times C_u$ kWh of throughput per cycle.
 
+### The Battery Cycle Cost setting is a minimum
+
+The option **Battery Cycle Cost (per kWh)** (`hsem_batteries_cycle_cost`) is a lower limit for $\alpha$. It is not added to it:
+
+```text
+wear cost per kWh = max(α, Battery Cycle Cost)
+```
+
+- A setting above $\alpha$ replaces it. The purchase price then has no effect on the plan.
+- A setting below $\alpha$, or `0`, has no effect. The planner uses $\alpha$.
+
+The wear cost is charged for every kWh that goes into the battery and again for every kWh that comes out. A full cycle therefore costs twice the wear cost per kWh. A grid charge pays off when the price difference between the discharge slot and the charge slot is larger than that, plus the conversion loss.
+
+**Worked example** (issue #1505). A battery with 9.5 kWh usable capacity, 6,000 expected cycles and 20 % capacity loss:
+
+| Purchase price | $\alpha$ | Battery Cycle Cost | Wear cost used | Full cycle |
+| -------------- | -------- | ------------------ | -------------- | ---------- |
+| 5,600          | 0.0098   | 0.06               | 0.06           | 0.12       |
+| 2,200          | 0.0039   | 0.02               | 0.02           | 0.04       |
+| 2,200          | 0.0039   | 0                  | 0.0039         | 0.0077     |
+
+In the first two rows the setting decides, and lowering the purchase price from 5,600 to 2,200 changes nothing. In the first row a grid charge needs a price difference above 0.12 per kWh, so on most days the planner waits. In the second row 0.04 is enough, and it charges on many more nights. Only in the third row does the purchase price decide.
+
+A setting that is too high makes the planner leave the battery idle. Start with `0` and raise the value only if you want fewer cycles than the depreciation alone allows.
+
 ---
 
 ## References

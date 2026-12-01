@@ -188,10 +188,10 @@ class PlannerInput:
     # --- battery economics ---
     battery_purchase_price: float = 0.0
     battery_expected_cycles: int = 6000
-    #: Per-kWh extra margin added to the auto-calculated cycle cost.
-    #: The effective cycle cost used by the planner is returned by
-    #: ``resolve_cycle_cost()`` in ``utils/misc.py`` — the single source
-    #: of truth.  Set to 0.0 for no extra margin beyond depreciation.
+    #: Per-kWh lower limit for the cycle cost, not added to the
+    #: auto-calculated one.  The effective cycle cost used by the planner
+    #: is returned by ``resolve_cycle_cost()`` in ``utils/misc.py`` — the
+    #: single source of truth.  Set to 0.0 for depreciation alone.
     battery_cycle_cost_per_kwh: float = 0.0
 
     #: Expected battery capacity loss at end-of-life as a percentage (0-100).
