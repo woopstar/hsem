@@ -291,9 +291,10 @@ def resolve_cycle_cost(
     ``capacity_loss_pct`` accounts for the fractional capacity lost over the
     battery's lifetime (e.g. 30 % loss at EOL, 70 % retained).
 
-    ``user_margin`` acts as a floor: set a positive value to add extra
-    friction beyond the auto-calculated depreciation.  Returns 0.0 when
-    any required value is non-positive.
+    ``user_margin`` acts as a floor: a value above the auto-calculated
+    depreciation replaces it, a value below it has no effect.  With a
+    non-positive purchase price, usable capacity or cycle count the result
+    is ``user_margin`` alone.
 
     Args:
         purchase_price: Total battery system cost in local currency.
@@ -303,8 +304,9 @@ def resolve_cycle_cost(
             percentage of original capacity (0-100).  LiFePO4 EOL is
             typically defined at 80 % retained = 20 % loss.
             Default 30 % includes margin for calendar ageing.
-        user_margin: Additional per-kWh margin (≥ 0) added to the
-            auto-calculated cost.  Default 0.0 (no extra margin).
+        user_margin: Lower limit for the result in currency per kWh (≥ 0),
+            the user's **Battery Cycle Cost** setting.  It is not added to
+            the auto-calculated cost.  Default 0.0 (no lower limit).
 
     Returns:
         Depreciation cost per kWh of battery throughput (local currency / kWh).

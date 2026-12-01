@@ -94,18 +94,20 @@ max_charge_per_slot_kwh = battery_max_charge_power_w / 1000 * (interval_minutes 
 | ---------------------------------- | ------- | ----------------------------------------------------- |
 | `battery_purchase_price`           | `float` | Purchase price of the battery (local currency)        |
 | `battery_expected_cycles`          | `int`   | Expected total lifetime cycles                        |
-| `battery_cycle_cost_per_kwh`       | `float` | Explicit depreciation cost per kWh cycled             |
+| `battery_cycle_cost_per_kwh`       | `float` | Lower limit for the cycle cost per kWh (0 = none)     |
 | `battery_capacity_loss_pct`        | `float` | Expected capacity loss at end-of-life (%), default 30 |
 | `battery_charge_efficiency_pct`    | `float` | Charge-side efficiency (%), e.g. 98                   |
 | `battery_discharge_efficiency_pct` | `float` | Discharge-side efficiency (%), e.g. 98                |
 
-When `battery_cycle_cost_per_kwh` is `0.0`, the planner auto-derives cycle cost from
-purchase price, rated capacity, expected cycles, and capacity loss at EOL:
+The planner derives the depreciation from purchase price, usable capacity,
+expected cycles, and capacity loss at EOL. `battery_cycle_cost_per_kwh` is its
+lower limit:
 
 ```text
 depreciation      = (purchase_price × capacity_loss_pct / 100)
                    / (2 × usable_capacity_kwh × expected_cycles)
 threshold         = depreciation
+cycle_cost_per_kwh = max(depreciation, battery_cycle_cost_per_kwh)
 ```
 
 Conversion efficiency is physical in the site balance: storing `x` kWh draws
@@ -119,7 +121,12 @@ loss at 6000 LiFePO4 cycles plus ~10 % margin for calendar ageing.
 
 The `excess_export_price_threshold` and the schedule profitability guard both use this
 depreciation threshold. Users who want extra margin can set `battery_cycle_cost_per_kwh`
-to a positive value, which is added on top.
+above the depreciation. The planner then uses that value instead. It is a lower
+limit and is not added on top: a value below the depreciation has no effect.
+The cycle cost is charged per kWh in both directions, so a full cycle costs
+twice `cycle_cost_per_kwh`. See
+[Battery charging economics](battery-charging-economics.md#the-battery-cycle-cost-setting-is-a-minimum)
+for a worked example.
 
 #### Dynamic discharge floor
 
@@ -1182,10 +1189,12 @@ throughput_kwh[slot] = batteries_charged[slot] + batteries_discharged[slot]
 cycle_cost = Σ (throughput_kwh[slot] × cycle_cost_per_kwh)
 ```
 
-Auto-derived cycle cost (when not explicitly configured):
+Cycle cost per kWh (`resolve_cycle_cost()`, the single source of truth):
 
 ```text
-cycle_cost_per_kwh = purchase_price / (rated_capacity_kwh × expected_cycles)
+auto               = (purchase_price × capacity_loss_pct / 100)
+                     / (2 × usable_capacity_kwh × expected_cycles)
+cycle_cost_per_kwh = max(auto, battery_cycle_cost_per_kwh)
 ```
 
 The displayed recommended threshold is the resolved depreciation cost. Physical

@@ -137,8 +137,9 @@ class SensorConfig:
             Defaults to 97 % (3 % discharge-side loss).
         batteries_purchase_price: Battery pack purchase price for depreciation calc.
         batteries_expected_cycles: Expected total cycle life of the battery.
-        batteries_cycle_cost: User-configured extra per-kWh cycle cost.
-            Added to the auto-derived depreciation threshold.  0.0 = disabled.
+        batteries_cycle_cost: User-configured lower limit for the per-kWh
+            cycle cost.  The auto-derived depreciation applies when it is
+            higher; the two are not added.  0.0 = no lower limit.
 
         batteries_enable_excess_export: Enable opportunistic forced-discharge export.
         batteries_excess_export_discharge_buffer: Safety buffer percentage to keep.
