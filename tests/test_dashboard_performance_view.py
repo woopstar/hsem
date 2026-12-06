@@ -340,20 +340,23 @@ class TestWhatTheCardsRead:
 
     def test_the_charts_read_fields_of_a_daily_entry(self) -> None:
         (day, *_rest) = _scored_with_ev().as_sensor_attributes(_NOW)["daily"]
-        series = [
-            series
-            for card in _cards("custom:apexcharts-card")
-            for series in card["series"]
+        traces = [
+            trace
+            for card in _cards("custom:plotly-graph")
+            for trace in card["entities"]
         ]
 
-        assert len(series) == 8
+        assert len(traces) == 8
         read: set[str] = set()
-        for entry in series:
-            generator = entry["data_generator"]
-            assert "entity.attributes.daily" in generator
-            assert entry["entity"].startswith("sensor.hsem_performance_")
-            fields = set(re.findall(r"\bday\.([a-z0-9_]+)", generator))
-            assert fields - {"date"}, entry["name"]
+        for trace in traces:
+            assert trace["entity"] == ""
+            (step,) = trace["filters"]
+            reader = step["fn"]
+            (sensor,) = re.findall(r'hass\.states\["([a-z0-9_.]+)"\]', reader)
+            assert sensor.startswith("sensor.hsem_performance_")
+            assert "?.attributes?.daily" in reader
+            fields = set(re.findall(r"\bday\.([a-z0-9_]+)", reader))
+            assert fields - {"date"}, trace["name"]
             read |= fields
         assert read <= set(day)
         assert read == {
@@ -369,9 +372,39 @@ class TestWhatTheCardsRead:
         }
 
     def test_the_charts_cover_the_days_the_attribute_holds(self) -> None:
-        for card in _cards("custom:apexcharts-card"):
-            assert card["graph_span"] == f"{DAILY_ATTRIBUTE_DAYS}d"
-            assert card["span"] == {"end": "day"}
+        # A column per completed day at local midnight: the window reaches back
+        # one day further than the attribute so the oldest day stays in view.
+        for card in _cards("custom:plotly-graph"):
+            assert card["hours_to_show"] == f"{DAILY_ATTRIBUTE_DAYS + 1}d"
+            assert "time_offset" not in card
+
+    def test_the_charts_are_plotly_graph_cards(self) -> None:
+        """Every chart is a Plotly Graph Card; no other chart card is a dependency."""
+
+        def custom_types(node: Any) -> set[str]:
+            found: set[str] = set()
+            if isinstance(node, dict):
+                kind = node.get("type")
+                if isinstance(kind, str) and kind.startswith("custom:"):
+                    found.add(kind)
+                node = list(node.values())
+            if isinstance(node, list):
+                for child in node:
+                    found |= custom_types(child)
+            return found
+
+        docs = yaml.safe_load(
+            (_REPO / "docs" / "dashboard.yaml").read_text(encoding="utf-8")
+        )
+        assert custom_types(_dashboard()) == {
+            "custom:plotly-graph",
+            "custom:multiple-entity-row",
+        }
+        assert custom_types(docs) == {
+            "custom:plotly-graph",
+            "custom:mushroom-template-card",
+        }
+        assert len(_cards("custom:plotly-graph")) == 2
 
 
 class TestDailyAttribute:

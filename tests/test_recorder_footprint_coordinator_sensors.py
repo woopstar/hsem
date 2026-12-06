@@ -8,8 +8,8 @@ unchanged, so each of these structures produced a new multi-KB row per cycle.
 
 Rule: a sensor's *recorded* attributes are small scalars only. Lists, dicts,
 per-slot timestamps and restore blobs are listed in ``_unrecorded_attributes``
-and stay available on the live state (dashboards read ``entity.attributes``
-through apexcharts ``data_generator``, which bypasses history).
+and stay available on the live state (dashboard charts read the live
+``hass.states[...].attributes`` in plotly-graph filters, never history).
 """
 
 from __future__ import annotations

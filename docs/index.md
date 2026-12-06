@@ -23,7 +23,7 @@
 | [Price Scaling](price-scaling.md)                                   | EDS price cadence auto-detection and raw pass-through                                           |
 | [Services Reference](services-reference.md)                         | All 5 HSEM services with examples                                                               |
 | [Sensors Reference](sensors-reference.md)                           | Complete entity reference: all sensor, select, switch, number, and time entities                |
-| [Dashboard Setup](dashboard-setup.md)                               | Step-by-step ApexCharts dashboard with full YAML, layout reference, and troubleshooting         |
+| [Dashboard Setup](dashboard-setup.md)                               | Step-by-step Plotly dashboard with full YAML, layout reference, and troubleshooting             |
 | [Config Flow Reference](config-flow-reference.md)                   | Every config/options flow step and field                                                        |
 | [EV Charge Plan Setup](ev-charge-plan-setup.md)                     | EV planned load configuration guide                                                             |
 | [EV Surplus Charging Automation](ev-surplus-charging-automation.md) | Wire your physical EV charger (go-e, Easee, Zaptec) to follow HSEM surplus recommendations      |
