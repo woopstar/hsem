@@ -59,7 +59,7 @@ class HourlyRecommendation:
         estimated_battery_soc_pct: Simulated absolute battery SoC (0-100 %) at the
             end of the slot, relative to the rated capacity.  Populated by
             :func:`~planner.soc_simulation.simulate_soc` and suitable for
-            plotting in an Apex chart time-series.
+            plotting in a dashboard chart time-series.
         grid_import_kwh: Energy imported from the grid during this slot (kWh).
         grid_export_kwh: Energy exported to the grid during this slot (kWh).
     """
