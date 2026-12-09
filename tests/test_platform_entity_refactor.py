@@ -28,6 +28,7 @@ import pytest
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.time import TimeEntity
+from homeassistant.helpers.typing import UNDEFINED
 
 from custom_components.hsem.const import DOMAIN
 from custom_components.hsem.custom_selectors.working_mode import HSEMWorkingModeSelector
@@ -693,28 +694,30 @@ class TestSelectorBehavior:
 
 
 class TestDeviceInfo:
-    """HSEMEntity.device_info must return a DeviceInfo typed dict."""
+    """HSEMEntity.device_info must return a DeviceInfo."""
 
     def test_device_info_type(self) -> None:
         entity = _make_switch()
         info = entity.device_info
-        # A TypedDict before Home Assistant 2026.11 and a dataclass with
-        # dict-style access from 2026.11 on; membership works on both.
+        # A dataclass since Home Assistant 2026.12. Dict-style access is
+        # deprecated and raises in tests, so read the attributes.
         assert info is not None
-        assert "identifiers" in info
-        assert "name" in info
+        assert info.identifiers is not UNDEFINED
+        assert info.name is not UNDEFINED
 
     def test_device_info_identifier_contains_domain(self) -> None:
         from custom_components.hsem.const import DOMAIN
 
         entity = _make_switch()
-        identifiers = entity.device_info["identifiers"]
+        identifiers = entity.device_info.identifiers
+        assert isinstance(identifiers, set)
         domains = {t[0] for t in identifiers}
         assert DOMAIN in domains
 
     def test_device_info_identifier_contains_entry_id(self) -> None:
         entity = _make_switch()
-        identifiers = entity.device_info["identifiers"]
+        identifiers = entity.device_info.identifiers
+        assert isinstance(identifiers, set)
         entry_ids = {t[1] for t in identifiers}
         assert entity._config_entry.entry_id in entry_ids
 

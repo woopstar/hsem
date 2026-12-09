@@ -23,6 +23,7 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.time import TimeEntity
 from homeassistant.helpers.entity import ToggleEntity
+from homeassistant.helpers.typing import UNDEFINED
 
 from custom_components.hsem.custom_selectors.working_mode import HSEMWorkingModeSelector
 from custom_components.hsem.custom_switches.switch import HSEMSwitch
@@ -181,13 +182,14 @@ class TestHSEMTimeEntityConstruction:
         entity = self._make_entity()
         info = entity.device_info
         assert info is not None
-        assert "identifiers" in info
-        assert "name" in info
+        assert info.identifiers is not UNDEFINED
+        assert info.name is not UNDEFINED
 
     def test_device_info_identifier_contains_entry_id(self) -> None:
         """device_info identifiers must include the config entry id."""
         entity = self._make_entity()
-        identifiers = entity.device_info["identifiers"]
+        identifiers = entity.device_info.identifiers
+        assert isinstance(identifiers, set)
         entry_ids = {t[1] for t in identifiers}
         assert entity._config_entry.entry_id in entry_ids
 

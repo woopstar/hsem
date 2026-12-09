@@ -43,6 +43,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.helpers.typing import UNDEFINED
 
 from custom_components.hsem.coordinator import (
     CoordinatorData,
@@ -413,8 +414,8 @@ class TestEntitySetup:
         info = sensor.device_info
 
         assert info is not None
-        assert "identifiers" in info
-        assert "name" in info
+        assert info.identifiers is not UNDEFINED
+        assert info.name is not UNDEFINED
 
     def test_degraded_mode_sensor_device_info(self) -> None:
         """DegradedModeSensor.device_info must include identifiers and name."""
@@ -425,8 +426,8 @@ class TestEntitySetup:
         info = sensor.device_info
 
         assert info is not None
-        assert "identifiers" in info
-        assert "name" in info
+        assert info.identifiers is not UNDEFINED
+        assert info.name is not UNDEFINED
 
     # ------------------------------------------------------------------
     # HSEMReadOnlySensor
@@ -2238,10 +2239,12 @@ class TestRemainingDiagnosticSensors:
         for s in sensors:
             info = s.device_info
             assert info is not None, f"{type(s).__name__}: device_info missing"
-            assert "identifiers" in info, (
+            assert info.identifiers is not UNDEFINED, (
                 f"{type(s).__name__}: device_info missing identifiers"
             )
-            assert "name" in info, f"{type(s).__name__}: device_info missing name"
+            assert info.name is not UNDEFINED, (
+                f"{type(s).__name__}: device_info missing name"
+            )
 
 
 # ---------------------------------------------------------------------------
