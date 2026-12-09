@@ -1,12 +1,12 @@
 # HSEM Dashboard Setup
 
-Step-by-step guide for setting up the HSEM ApexCharts dashboard in Home Assistant.
+Step-by-step guide for setting up the HSEM Plotly dashboard in Home Assistant.
 
 ---
 
 ## Prerequisites
 
-- **[ApexCharts Card](https://github.com/RomRider/apexcharts-card)** installed via the Marketplace or HACS
+- **[Plotly Graph Card](https://github.com/dbuezas/lovelace-plotly-graph-card) v4.0.0 or newer** installed via the Marketplace or HACS (all charts)
 - **[Multiple Entity Row](https://github.com/benct/lovelace-multiple-entity-row) v4.11.1 or newer** installed via the Marketplace or HACS (used by the EV charging economics cards)
 - **HSEM integration** configured and running (the `sensor.hsem_workingmode_sensor` entity must be available)
 - The `hourly_recommendations` attribute must be populated (wait for the first planner cycle to complete)
@@ -16,9 +16,13 @@ When Lovelace resources are managed in YAML instead of automatically by the Mark
 ```yaml
 lovelace:
   resources:
+    - url: /local/community/lovelace-plotly-graph-card/plotly-graph-card.js
+      type: module
     - url: /local/community/lovelace-multiple-entity-row/multiple-entity-row.js
       type: module
 ```
+
+**Upgrading from an older HSEM dashboard?** Its charts used a chart card that is no longer maintained (archived in December 2026). Install Plotly Graph Card, then run `hsem.create_dashboard` (or copy the YAML below) to get the new charts. The old chart card can be removed once no other dashboard uses it.
 
 The Marketplace (Home Assistant 2026.11 and newer) serves installed resources from `/local/community/`. The old `/hacsfiles/` path still loads, but the Marketplace raises a repair asking you to change it.
 
@@ -521,212 +525,230 @@ views:
             grid_options:
               columns: full
               rows: 2
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            experimental:
-              disable_config_validation: true
+          - type: custom:plotly-graph
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
             grid_options:
               columns: full
             layout_options:
               grid_columns: 3
               grid_rows: 1
-            header:
-              show: false
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 120
-              stroke:
-                curve: stepline
+            entities:
+              - entity: ""
+                name: Batteries Charge From Grid
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "batteries_charge_grid");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "batteries_charge_grid")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#ef4444"
+                hovertemplate: Batteries Charge From Grid<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Batteries Charge From Solar
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "batteries_charge_solar");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "batteries_charge_solar")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#22c55e"
+                hovertemplate: Batteries Charge From Solar<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Batteries Discharge Mode
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "batteries_discharge_mode");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "batteries_discharge_mode")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#f97316"
+                hovertemplate: Batteries Discharge Mode<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Batteries Discharge Window Mode
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "batteries_discharge_window_mode");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "batteries_discharge_window_mode")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#fdba74"
+                hovertemplate: Batteries Discharge Window Mode<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Batteries Wait Mode
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "batteries_wait_mode");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "batteries_wait_mode")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#8b5cf6"
+                hovertemplate: Batteries Wait Mode<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: EV Smart Charging
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "ev_smart_charging");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "ev_smart_charging")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#06b6d4"
+                hovertemplate: EV Smart Charging<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Time Passed
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "time_passed");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "time_passed")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#64748b"
+                hovertemplate: Time Passed<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Force Batteries Discharge
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        const hit = rows.filter((r) => r.recommendation === "force_batteries_discharge");
+                        return { xs: hit.map((r) => new Date(r.start)), ys: hit.map(() => 1) };
+                      }
+                width: |-
+                  $fn ({ hass }) => {
+                    const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                      .sort((a, b) => new Date(a.start) - new Date(b.start));
+                    return rows
+                      .filter((r) => r.recommendation === "force_batteries_discharge")
+                      .map((r) => new Date(r.end) - new Date(r.start));
+                  }
+                offset: 0
+                marker:
+                  color: "#ec4899"
+                hovertemplate: Force Batteries Discharge<br>%{x|%H:%M}<extra></extra>
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 170
+              showlegend: true
+              legend:
+                orientation: h
+                y: -0.25
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
+                tickformat: "%H"
+              barmode: overlay
+              bargap: 0
               yaxis:
-                show: false
-                min: 0
-                max: 1
-                tickAmount: 1
-            series:
-              - name: Batteries Charge From Grid
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'batteries_charge_grid' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#ef4444"
-              - name: Batteries Charge From Solar
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'batteries_charge_solar' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#22c55e"
-              - name: Batteries Discharge Mode
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'batteries_discharge_mode' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#f97316"
-              - name: Batteries Discharge Window Mode
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'batteries_discharge_window_mode' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#fdba74"
-              - name: Batteries Wait Mode
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'batteries_wait_mode' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#8b5cf6"
-              - name: EV Smart Charging
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'ev_smart_charging' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#06b6d4"
-              - name: Time Passed
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'time_passed' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#64748b"
-              - name: Force Batteries Discharge
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                opacity: 1
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, recommendation })
-                  => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    const on = recommendation === 'force_batteries_discharge' ? 1 : null;
-                    out.push([s, on], [e, on]);
-                  }); return out;
-                color: "#ec4899"
+                visible: false
+                range: [0, 1]
+                fixedrange: true
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
           - type: tile
             entity: sensor.hsem_workingmode_sensor
             features_position: bottom
@@ -737,659 +759,543 @@ views:
           - type: heading
             heading: Battery
             heading_style: title
-          - type: custom:apexcharts-card
-            update_interval: 10m
-            apex_config:
-              chart:
-                height: 150px
-              legend:
-                show: false
-              xaxis:
-                labels:
-                  show: true
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 10
-            header:
-              show: true
-              show_states: true
-              colorize_states: true
-            all_series_config:
-              type: area
-              opacity: 0.3
-              stroke_width: 1
-            series:
+          - type: custom:plotly-graph
+            hours_to_show: 24h
+            refresh_interval: auto
+            entities:
               - entity: sensor.batteries_state_of_capacity
-                type: line
-                color: "#eab308"
-                yaxis_id: pct
-                opacity: 1
-                stroke_width: 2
+                show_value: true
+                mode: lines
+                line:
+                  color: "#eab308"
+                  width: 2
               - entity: sensor.power_import
-                color: "#ef4444"
-                yaxis_id: watt
-                group_by:
-                  func: avg
-                  duration: 5min
-            yaxis:
-              - id: pct
-                show: true
-                opposite: false
-                decimals: 0
-                max: 100
-                min: 0
-              - id: watt
-                show: true
-                opposite: true
-                decimals: 0
-                min: 0
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: batteries_charged_kwh
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                yaxis: y2
+                statistic: mean
+                period: 5minute
+                show_value: true
+                mode: lines
+                line:
+                  color: "#ef4444"
+                  width: 1
+                fill: tozeroy
+                fillcolor: rgba(239, 68, 68, 0.3)
+            layout:
+              height: 170
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
+                tickformat: "%H"
               yaxis:
-                decimalsInFloat: 3
-                opposite: true
-            series:
-              - name: batteries_charged_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#22c55e"
-                float_precision: 3
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  batteries_charged_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, batteries_charged_kwh], [e, batteries_charged_kwh]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 1m
-            experimental:
-              disable_config_validation: true
+                range: [0, 100]
+              yaxis2:
+                rangemode: tozero
+          - type: custom:plotly-graph
+            title: batteries_charged_kwh
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: batteries_charged_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.batteries_charged_kwh, r.batteries_charged_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#22c55e"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
+              xaxis:
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            hours_to_show: current_day
+            refresh_interval: 60
             grid_options:
               columns: full
             layout_options:
               grid_columns: 3
               grid_rows: 1
-            graph_span: 24h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 500
-              stroke:
-                width: 2
+            entities:
+              - entity: ""
+                name: avg_house_consumption_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.avg_house_consumption_kwh, r.avg_house_consumption_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#f97316"
+                  width: 2
+                fill: tozeroy
+                fillcolor: rgba(249, 115, 22, 0.3)
+              - entity: ""
+                name: avg_house_consumption_1d_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.avg_house_consumption_1d_kwh, r.avg_house_consumption_1d_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#3b82f6"
+                  width: 2
+              - entity: ""
+                name: avg_house_consumption_3d
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.avg_house_consumption_3d_kwh, r.avg_house_consumption_3d_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#eab308"
+                  width: 2
+              - entity: ""
+                name: avg_house_consumption_7d_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.avg_house_consumption_7d_kwh, r.avg_house_consumption_7d_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#8b5cf6"
+                  width: 2
+              - entity: ""
+                name: avg_house_consumption_14d_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.avg_house_consumption_14d_kwh, r.avg_house_consumption_14d_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#22c55e"
+                  width: 2
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 550
+              showlegend: true
+              legend:
+                orientation: h
+                y: -0.25
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 3
-            series:
-              - name: avg_house_consumption_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: area
-                color: "#f97316"
-                float_precision: 3
-                opacity: 0.3
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  avg_house_consumption_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, avg_house_consumption_kwh], [e, avg_house_consumption_kwh]);
-                  }); return out;
-              - name: avg_house_consumption_1d_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#3b82f6"
-                float_precision: 3
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  avg_house_consumption_1d_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, avg_house_consumption_1d_kwh], [e, avg_house_consumption_1d_kwh]);
-                  }); return out;
-              - name: avg_house_consumption_3d
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#eab308"
-                float_precision: 3
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  avg_house_consumption_3d_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, avg_house_consumption_3d_kwh], [e, avg_house_consumption_3d_kwh]);
-                  }); return out;
-              - name: avg_house_consumption_7d_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#8b5cf6"
-                float_precision: 3
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  avg_house_consumption_7d_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, avg_house_consumption_7d_kwh], [e, avg_house_consumption_7d_kwh]);
-                  }); return out;
-              - name: avg_house_consumption_14d_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#22c55e"
-                float_precision: 3
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  avg_house_consumption_14d_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, avg_house_consumption_14d_kwh], [e, avg_house_consumption_14d_kwh]);
-                  }); return out;
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
         column_span: 2
       - type: grid
         cards:
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: estimated_net_consumption_kwh
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+          - type: custom:plotly-graph
+            title: estimated_net_consumption_kwh
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: estimated_net_consumption_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.estimated_net_consumption_kwh, r.estimated_net_consumption_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#06b6d4"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 3
-                opposite: true
-            series:
-              - name: estimated_net_consumption_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#06b6d4"
-                float_precision: 3
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  estimated_net_consumption_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, estimated_net_consumption_kwh], [e, estimated_net_consumption_kwh]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: estimated_cost
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            title: estimated_cost
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: estimated_cost_currency
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.estimated_cost_currency, r.estimated_cost_currency]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#22c55e"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 2
-                opposite: true
-            series:
-              - name: estimated_cost_currency
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#22c55e"
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  estimated_cost_currency }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, estimated_cost_currency], [e, estimated_cost_currency]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: avg_house_consumption_kwh
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            title: avg_house_consumption_kwh
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: Estimated consumption
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.avg_house_consumption_kwh, r.avg_house_consumption_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#ef4444"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 3
-                opposite: true
-            series:
-              - name: Estimated consumption
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                float_precision: 3
-                color: "#ef4444"
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  avg_house_consumption_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, avg_house_consumption_kwh], [e, avg_house_consumption_kwh]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: export_price
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            title: export_price
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: export_price
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.export_price, r.export_price]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#22c55e"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 3
-                opposite: true
-            series:
-              - name: export_price
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#22c55e"
-                float_precision: 3
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, export_price }) =>
-                  {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, export_price], [e, export_price]);
-                  }); return out;
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
       - type: grid
         cards:
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: estimated_battery_capacity_kwh
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+          - type: custom:plotly-graph
+            title: estimated_battery_capacity_kwh
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: estimated_battery_capacity_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.estimated_battery_capacity_kwh, r.estimated_battery_capacity_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#06b6d4"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 0
-                opposite: true
-            series:
-              - name: estimated_battery_capacity_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#06b6d4"
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  estimated_battery_capacity_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, estimated_battery_capacity_kwh], [e, estimated_battery_capacity_kwh]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: estimated_battery_soc_pct
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            title: estimated_battery_soc_pct
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: estimated_battery_soc_pct
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.estimated_battery_soc_pct, r.estimated_battery_soc_pct]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#eab308"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 0
-                opposite: true
-            series:
-              - name: estimated_battery_soc_pct
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#eab308"
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  estimated_battery_soc_pct }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, estimated_battery_soc_pct], [e, estimated_battery_soc_pct]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: solcast_pv_estimate_kwh
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            title: solcast_pv_estimate_kwh
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: solcast_pv_estimate_kwh
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.solcast_pv_estimate_kwh, r.solcast_pv_estimate_kwh]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#f59e0b"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 3
-                opposite: true
-            series:
-              - name: solcast_pv_estimate_kwh
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#f59e0b"
-                float_precision: 3
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end,
-                  solcast_pv_estimate_kwh }) => {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, solcast_pv_estimate_kwh], [e, solcast_pv_estimate_kwh]);
-                  }); return out;
-          - type: custom:apexcharts-card
-            update_interval: 5m
-            header:
-              show: true
-              title: import_price
-            graph_span: 48h
-            span:
-              start: day
-            now:
-              show: true
-              color: red
-              label: Now
-            apex_config:
-              chart:
-                height: 180
-              stroke:
-                curve: stepline
-                width: 1
-              markers:
-                size: 0
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
+          - type: custom:plotly-graph
+            title: import_price
+            hours_to_show: 48h
+            time_offset: 36h
+            refresh_interval: 300
+            entities:
+              - entity: ""
+                name: import_price
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+                          .sort((a, b) => new Date(a.start) - new Date(b.start));
+                        return {
+                          xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+                          ys: rows.flatMap((r) => [r.import_price, r.import_price]),
+                        };
+                      }
+                mode: lines
+                line:
+                  color: "#ef4444"
+                  width: 1
+              - entity: ""
+                name: Now
+                yaxis: y9
+                showlegend: false
+                hoverinfo: skip
+                line:
+                  width: 1
+                  dash: dot
+                  color: red
+                x: $ex [new Date(), new Date()]
+                y: [0, 1]
+            layout:
+              height: 200
+              showlegend: false
               xaxis:
-                labels:
-                  format: HH
-                  rotate: -45
-                  rotateAlways: true
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 3
-                opposite: true
-            series:
-              - name: import_price
-                entity: sensor.hsem_workingmode_sensor
-                attribute: hourly_recommendations
-                type: line
-                color: "#ef4444"
-                float_precision: 3
-                show:
-                  legend_value: false
-                data_generator: >
-                  const rows =
-                  (Array.isArray(entity.attributes.hourly_recommendations) ?
-                  entity.attributes.hourly_recommendations : [])
-                    .slice()
-                    .sort((a,b) => new Date(a.start) - new Date(b.start));
-                  const out = []; rows.forEach(({ start, end, import_price }) =>
-                  {
-                    const s = new Date(start).getTime();
-                    const e = new Date(end).getTime();
-                    out.push([s, import_price], [e, import_price]);
-                  }); return out;
+                tickformat: "%H"
+              yaxis9:
+                visible: false
+                fixedrange: true
+                overlaying: y
+                range: [0, 1]
   - title: Performance
     path: performance
     type: sections
@@ -1557,68 +1463,78 @@ views:
             grid_options:
               columns: full
               rows: 2
-          - type: custom:apexcharts-card
-            update_interval: 15m
+          - type: custom:plotly-graph
+            title: Missed opportunity per day
+            hours_to_show: 31d
+            refresh_interval: 900
             grid_options:
               columns: full
-            header:
-              show: true
-              title: Missed opportunity per day
-            graph_span: 30d
-            span:
-              end: day
-            stacked: true
-            apex_config:
-              chart:
-                height: 240
+            entities:
+              - entity: ""
+                name: Battery dispatch
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_missed_opportunity"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.battery_loss),
+                        };
+                      }
+                marker:
+                  color: "#3b82f6"
+              - entity: ""
+                name: PV surplus
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_missed_opportunity"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.solar_loss),
+                        };
+                      }
+                marker:
+                  color: "#eab308"
+              - entity: ""
+                name: EV timing
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_missed_opportunity"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.ev_missed_opportunity),
+                        };
+                      }
+                marker:
+                  color: "#22c55e"
+              - entity: ""
+                name: Not split
+                type: bar
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_missed_opportunity"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.battery_loss === null ? day.missed_opportunity : null),
+                        };
+                      }
+                marker:
+                  color: "#9ca3af"
+            layout:
+              height: 290
+              showlegend: true
+              legend:
+                orientation: h
+                y: -0.25
               xaxis:
-                labels:
-                  format: dd MMM
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 2
-            all_series_config:
-              type: column
-              float_precision: 2
-              show:
-                legend_value: false
-            series:
-              - name: Battery dispatch
-                entity: sensor.hsem_performance_missed_opportunity
-                color: "#3b82f6"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.battery_loss]);
-              - name: PV surplus
-                entity: sensor.hsem_performance_missed_opportunity
-                color: "#eab308"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.solar_loss]);
-              - name: EV timing
-                entity: sensor.hsem_performance_missed_opportunity
-                color: "#22c55e"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.ev_missed_opportunity]);
-              - name: Not split
-                entity: sensor.hsem_performance_missed_opportunity
-                color: "#9ca3af"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.battery_loss === null ?
-                  day.missed_opportunity : null]);
+                tickformat: "%d %b"
+              barmode: relative
       - type: grid
         column_span: 2
         cards:
@@ -1628,70 +1544,81 @@ views:
             grid_options:
               columns: full
               rows: 2
-          - type: custom:apexcharts-card
-            update_interval: 15m
+          - type: custom:plotly-graph
+            title: Daily shares (%)
+            hours_to_show: 31d
+            refresh_interval: 900
             grid_options:
               columns: full
-            header:
-              show: true
-              title: Daily shares (%)
-            graph_span: 30d
-            span:
-              end: day
-            apex_config:
-              chart:
-                height: 240
-              stroke:
-                width: 2
-              markers:
-                size: 3
+            entities:
+              - entity: ""
+                name: Savings capture
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_savings_capture"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.savings_capture),
+                        };
+                      }
+                mode: lines+markers
+                line:
+                  color: "#ef4444"
+                  width: 2
+              - entity: ""
+                name: Battery utilisation
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_savings_capture"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.battery_utilisation),
+                        };
+                      }
+                mode: lines+markers
+                line:
+                  color: "#3b82f6"
+                  width: 2
+              - entity: ""
+                name: Solar utilisation
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_savings_capture"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.solar_utilisation),
+                        };
+                      }
+                mode: lines+markers
+                line:
+                  color: "#eab308"
+                  width: 2
+              - entity: ""
+                name: EV charging efficiency
+                filters:
+                  - fn: |-
+                      ({ hass }) => {
+                        const days = hass.states["sensor.hsem_performance_savings_capture"]?.attributes?.daily ?? [];
+                        return {
+                          xs: days.map((day) => new Date(day.date + "T00:00:00")),
+                          ys: days.map((day) => day.ev_charging_efficiency),
+                        };
+                      }
+                mode: lines+markers
+                line:
+                  color: "#22c55e"
+                  width: 2
+            layout:
+              height: 290
+              showlegend: true
+              legend:
+                orientation: h
+                y: -0.25
               xaxis:
-                labels:
-                  format: dd MMM
-                  hideOverlappingLabels: true
-                  style:
-                    fontSize: 10
-                    fontWeight: 500
-              yaxis:
-                decimalsInFloat: 0
-            all_series_config:
-              type: line
-              float_precision: 1
-              show:
-                legend_value: false
-            series:
-              - name: Savings capture
-                entity: sensor.hsem_performance_savings_capture
-                color: "#ef4444"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.savings_capture]);
-              - name: Battery utilisation
-                entity: sensor.hsem_performance_savings_capture
-                color: "#3b82f6"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.battery_utilisation]);
-              - name: Solar utilisation
-                entity: sensor.hsem_performance_savings_capture
-                color: "#eab308"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.solar_utilisation]);
-              - name: EV charging efficiency
-                entity: sensor.hsem_performance_savings_capture
-                color: "#22c55e"
-                data_generator: >
-                  const days = Array.isArray(entity.attributes.daily) ?
-                  entity.attributes.daily : [];
-                  return days.map((day) => [new Date(day.date +
-                  'T00:00:00').getTime(), day.ev_charging_efficiency]);
+                tickformat: "%d %b"
   - title: Energy
     path: energy
     type: sections
@@ -1910,13 +1837,13 @@ how the last week and month went, where what was missed was lost, and whether
 it is getting better. The figures are defined in
 [Performance sensors](sensors-reference.md#performance-sensors).
 
-| Card                       | Type       | What it shows                                                                                                   |
-| -------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------- |
-| Tiles                      | Tile       | The trailing-24-hour value of each performance sensor                                                           |
-| Status                     | Markdown   | The scored window, the share of it that was observed, the share HSEM was in control, and why a value is unknown |
-| Periods                    | Markdown   | One row per figure, columns for 24 h, yesterday, 7 days and 30 days; EV rows only when there are EV figures     |
-| Missed opportunity per day | ApexCharts | One stacked column per day: battery dispatch, PV surplus, EV timing ("Not split" for a day without the split)   |
-| Daily shares (%)           | ApexCharts | Savings capture, battery utilisation, solar utilisation and EV charging efficiency per day                      |
+| Card                       | Type     | What it shows                                                                                                   |
+| -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| Tiles                      | Tile     | The trailing-24-hour value of each performance sensor                                                           |
+| Status                     | Markdown | The scored window, the share of it that was observed, the share HSEM was in control, and why a value is unknown |
+| Periods                    | Markdown | One row per figure, columns for 24 h, yesterday, 7 days and 30 days; EV rows only when there are EV figures     |
+| Missed opportunity per day | Plotly   | One stacked column per day: battery dispatch, PV surplus, EV timing ("Not split" for a day without the split)   |
+| Daily shares (%)           | Plotly   | Savings capture, battery utilisation, solar utilisation and EV charging efficiency per day                      |
 
 **Already have the HSEM dashboard?** `hsem.create_dashboard` does not change a
 dashboard that exists: it only rewrites `<config>/hsem_dashboard.yaml`, so that
@@ -2029,8 +1956,10 @@ secondary EV when configured:
 
 ### Recommendation timeline chart
 
-The top stepline area chart renders 48 hours of planner recommendations. Each
-recommendation type is a color-coded horizontal band.
+The top chart shows the planner's recommendations from 12 hours back to 36 hours
+ahead. Each recommendation type is a color-coded band: one bar per slot, as wide
+as the slot (`width` from `end - start`, `offset: 0`). A dotted red line marks
+now.
 
 | Series                      | Color              | Recommendation string       |
 | --------------------------- | ------------------ | --------------------------- |
@@ -2045,15 +1974,18 @@ recommendation type is a color-coded horizontal band.
 ### Battery status chart
 
 Dual-axis chart combining live battery SoC (`sensor.batteries_state_of_capacity`)
-with 5-minute averaged grid import power (`sensor.power_import`).
+with 5-minute averaged grid import power (`sensor.power_import`). The average
+comes from Home Assistant's 5-minute statistics (`statistic: mean`,
+`period: 5minute`), so the import sensor needs a `state_class`.
 
 > **Customize:** Replace `sensor.batteries_state_of_capacity` and `sensor.power_import`
 > with your own entity IDs. These come from your inverter/sensor integrations.
 
 ### Planner output charts
 
-The remaining 11 charts each plot a single field from `hourly_recommendations`
-as a stepline across the 48-hour horizon:
+The remaining charts each plot a field from `hourly_recommendations` as a step
+line, from 12 hours back to 36 hours ahead (`hours_to_show: 48h`,
+`time_offset: 36h`). The consumption breakdown shows the current day:
 
 | Chart title                      | Field                                               | Unit         |
 | -------------------------------- | --------------------------------------------------- | ------------ |
@@ -2070,35 +2002,42 @@ as a stepline across the 48-hour horizon:
 
 ---
 
-## `data_generator` pattern
+## Chart data pattern
 
-All HSEM charts use the same JavaScript pattern to extract data from
-`hourly_recommendations`:
+The charts read the live state, not the history: every trace is a
+Plotly Graph Card trace with `entity: ""` and a `fn` filter that reads
+`hass.states[...]` and returns `{ xs, ys }`:
 
-1. Guard against missing/non-array data with `Array.isArray()`.
+1. Read the attribute with optional chaining and fall back to `[]`.
 2. Sort slots chronologically by `start` timestamp.
-3. Map each slot to `[timestamp_ms, value]` pairs for ApexCharts.
-4. For stepline charts, push both `[start, value]` and `[end, value]` to
-   create horizontal segments with sharp vertical transitions.
+3. For a step line, return each slot twice, at `start` and at `end`, so the
+   value is flat across the slot and changes sharply at the boundary.
 
-Example for a single-field stepline:
+Because nothing is fetched from the recorder, `refresh_interval` is a fixed
+number of seconds (`300`). `auto` only refreshes on state changes of the
+trace's own entity, and these traces have none.
 
-```javascript
-const rows = (
-  Array.isArray(entity.attributes.hourly_recommendations)
-    ? entity.attributes.hourly_recommendations
-    : []
-)
-  .slice()
-  .sort((a, b) => new Date(a.start) - new Date(b.start));
-const out = [];
-rows.forEach(({ start, end, field_name }) => {
-  const s = new Date(start).getTime();
-  const e = new Date(end).getTime();
-  out.push([s, field_name], [e, field_name]);
-});
-return out;
+Example for a single-field step line:
+
+```yaml
+- entity: ""
+  name: Import price
+  filters:
+    - fn: |-
+        ({ hass }) => {
+          const rows = [...(hass.states["sensor.hsem_workingmode_sensor"]?.attributes?.hourly_recommendations ?? [])]
+            .sort((a, b) => new Date(a.start) - new Date(b.start));
+          return {
+            xs: rows.flatMap((r) => [new Date(r.start), new Date(r.end)]),
+            ys: rows.flatMap((r) => [r.import_price, r.import_price]),
+          };
+        }
+  mode: lines
 ```
+
+Plotly Graph Card 4 uses Plotly.js 3 or newer, which only accepts titles in
+object form. An axis title is `title: { text: kWh }` inside `layout`, never
+`title: kWh`. The card's own top-level `title:` is unchanged.
 
 ---
 
@@ -2106,8 +2045,10 @@ return out;
 
 | Problem                            | Solution                                                                                           |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| "Custom element doesn't exist"     | Install Plotly Graph Card v4 and reload the browser                                                |
+| Axis titles are missing            | Use the object form `title: { text: ... }`; Plotly.js 3 and newer ignore a plain string            |
 | Charts show no data                | Verify `sensor.hsem_workingmode_sensor` exists and `hourly_recommendations` attribute is populated |
 | All bands are gray (`time_passed`) | The planner hasn't run a new cycle yet — wait for the next update interval                         |
 | Charts are offset by one hour      | Check your Home Assistant timezone matches your local time                                         |
 | Battery SoC chart is empty         | Replace `sensor.batteries_state_of_capacity` with your actual battery SoC entity                   |
-| Grid import chart is empty         | Replace `sensor.power_import` with your actual grid import power entity                            |
+| Grid import chart is empty         | Replace `sensor.power_import` with your grid import power entity; it needs a `state_class`         |

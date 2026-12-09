@@ -2126,8 +2126,8 @@ Canonical rules:
   EV current limit, solar confidence, forecast/prediction accuracy,
   savings, daily plan-vs-actual, financial, applier status, OCPP sessions).
   Sensors with dynamic attribute keys (OCPP status) and the working mode
-  sensor use `MATCH_ALL`. Dashboards are unaffected: apexcharts
-  `data_generator` reads the live `entity.attributes`, never history.
+  sensor use `MATCH_ALL`. Dashboards are unaffected: the plotly-graph
+  `fn` filters read the live `hass.states[...].attributes`, never history.
   Shared sets live next to the primary sensor
   (`EV_PLAN_UNRECORDED_ATTRIBUTES`, `EV_SOC_ECONOMICS_UNRECORDED_ATTRIBUTES`)
   and are imported by the second-EV sensor.
@@ -3145,11 +3145,11 @@ Tests: `tests/test_history_load_failure.py`.
 
 ## The Bundled Dashboard Has a Performance View (issue #1284)
 
-`dashboards/dashboard_en.yaml` has a second view, **Performance** (`path: performance`): the performance tiles, a Status card, a Periods table (24 h / yesterday / 7 d / 30 d), and two ApexCharts cards fed from the sensors' `daily` attribute (the newest 30 completed days, `DAILY_ATTRIBUTE_DAYS`, unrecorded). `hsem.create_dashboard` copies the whole file, so a view needs no service change.
+`dashboards/dashboard_en.yaml` has a second view, **Performance** (`path: performance`): the performance tiles, a Status card, a Periods table (24 h / yesterday / 7 d / 30 d), and two Plotly Graph cards fed from the sensors' `daily` attribute (the newest 30 completed days, `DAILY_ATTRIBUTE_DAYS`, unrecorded). `hsem.create_dashboard` copies the whole file, so a view needs no service change.
 
 **Rules:**
 
-- The dashboard cannot be rendered in the test environment. `tests/test_dashboard_performance_view.py` is the substitute: it renders both Markdown templates with a sandboxed Jinja environment against the attributes a real `PerformanceTracker` publishes, and checks every `day.<field>` a chart's `data_generator` reads against the keys of a `daily` entry. A card added to the view must be covered there.
+- The dashboard cannot be rendered in the test environment. `tests/test_dashboard_performance_view.py` is the substitute: it renders both Markdown templates with a sandboxed Jinja environment against the attributes a real `PerformanceTracker` publishes, and checks every `day.<field>` a chart's `fn` filter reads against the keys of a `daily` entry. A card added to the view must be covered there.
 - Markdown templates use plain Jinja plus `state_attr` only (no `as_timestamp`, `states.sensor.x`, …), so that test can render them without Home Assistant.
 - Every reason code the sensors can publish needs an entry in the Status card's `why` map; `test_every_reason_the_sensors_publish_is_put_in_words` fails when a new `REASON_*` constant has none.
 - `docs/dashboard-setup.md` embeds the full YAML for a manual import. It had silently drifted from the bundled file (a whole series was missing); `test_the_docs_carry_the_same_dashboard` now compares the two as parsed YAML. After editing the dashboard, copy the file into the docs' code block.
@@ -3374,3 +3374,21 @@ Tests: `tests/test_config_flow_migrate_unique_ids.py::test_minor_2_drops_the_ml_
 - A new `PlannerInput` field needs `python3 scripts/backtest_harvest.py --refresh-corpus` and a refresh of `tests/fixtures/cycle-2026-10-15-0346.json` (copy it to an empty folder, run `tests.backtest.harvest.refresh_corpus` on the folder, copy it back).
 
 Tests: `tests/planner/test_milp_grid_charge_power.py`, `tests/sensors/test_grid_charge_setting.py`.
+
+---
+
+## Dashboard Charts Use Plotly Graph Card
+
+The chart card the dashboards used before was archived on 4 December 2026 after its chart library changed licence, so it gets no more fixes. Every chart in `dashboards/dashboard_en.yaml`, `docs/dashboard.yaml` and the YAML embedded in `docs/dashboard-setup.md` is a `custom:plotly-graph` card (dbuezas/lovelace-plotly-graph-card, v4). The same conversion was made on a live installation first.
+
+**Rules:**
+
+- Plotly Graph Card is the only chart card. `tests/test_dashboard_performance_view.py::test_the_charts_are_plotly_graph_cards` pins the set of custom card types in the bundled dashboard and in `docs/dashboard.yaml`, so a new custom card type there must be added to it on purpose.
+- A chart that reads an HSEM attribute is a trace with `entity: ""` and one `fn` filter: `({ hass }) => { ...; return { xs, ys }; }`. It reads `hass.states["sensor.x"]?.attributes?.attr ?? []`, never the recorder.
+- Such cards need a numeric `refresh_interval` (seconds, `300` for the planner charts). `auto` only refreshes on state changes of a real `entity`. Cards that plot real entity history use `auto`.
+- Step lines return each slot twice, at `start` and `end`. Recommendation bands are `type: bar` traces with `width` from `$fn` (`end - start` in ms), `offset: 0`, `barmode: overlay`, `bargap: 0` and a hidden y axis fixed to `[0, 1]`.
+- The now-line is an `entity: ""` trace on `yaxis: y9` with `x: $ex [new Date(), new Date()]`, `y: [0, 1]`; `layout.yaxis9` is hidden, fixed and `overlaying: y`.
+- The 48-hour planner charts show 12 hours back and 36 ahead: `hours_to_show: 48h`, `time_offset: 36h`. The consumption breakdown is `current_day`. The Performance charts use `hours_to_show: 31d` (the 30 days of `daily` plus today), so the oldest column at local midnight stays in view.
+- Plotly.js 3+ drops plain-string titles. Axis titles are `title: { text: ... }` inside `layout`. The card-level `title:` is the card header and stays a string.
+- History averages over 5 minutes are `statistic: mean`, `period: 5minute`. That needs a sensor with a `state_class`.
+- The rejected plans chart has no time axis: `raw_plotly_config: true`, horizontal bars with `x`/`y` from `$ex`.
