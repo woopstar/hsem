@@ -144,10 +144,11 @@ class TestGetDeviceInfo:
 
     def test_all_devices_produce_distinct_device_info(self) -> None:
         infos = [get_device_info(_ENTRY_ID, device) for device in HSEMDevice]
-        identifiers = [info["identifiers"] for info in infos]
-        assert len(identifiers) == len(set(frozenset(i) for i in identifiers)), (
-            "Every device must have a unique DeviceInfo identifier"
-        )
+        identifiers = [info.identifiers for info in infos]
+        assert all(isinstance(i, set) for i in identifiers)
+        assert len(identifiers) == len(
+            {frozenset(i) for i in identifiers if isinstance(i, set)}
+        ), "Every device must have a unique DeviceInfo identifier"
 
     def test_controller_device_info_matches_legacy_shape(self) -> None:
         """Controller DeviceInfo is byte-for-byte the pre-split DeviceInfo."""
@@ -162,8 +163,8 @@ class TestGetDeviceInfo:
     def test_manufacturer_and_model_consistent_across_devices(self) -> None:
         for device in HSEMDevice:
             info = get_device_info(_ENTRY_ID, device)
-            assert info["manufacturer"] == DOMAIN.upper()
-            assert info["model"] == "Custom Integration"
+            assert info.manufacturer == DOMAIN.upper()
+            assert info.model == "Custom Integration"
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +177,7 @@ class TestHSEMEntityDefault:
 
     def test_default_device_is_controller(self) -> None:
         entity = HSEMEntity(_mock_config_entry())
-        assert entity.device_info["identifiers"] == {(DOMAIN, _ENTRY_ID)}
+        assert entity.device_info.identifiers == {(DOMAIN, _ENTRY_ID)}
 
 
 class TestPerEntityDeviceInfo:
@@ -185,7 +186,8 @@ class TestPerEntityDeviceInfo:
     def _identifiers(self, entity: HSEMEntity) -> set[tuple[str, str]]:
         info = entity.device_info
         assert info is not None
-        return set(info["identifiers"])
+        assert isinstance(info.identifiers, set)
+        return set(info.identifiers)
 
     def test_controller_entity(self) -> None:
         sensor = HSEMDegradedModeSensor(_mock_config_entry(), _mock_coordinator())
