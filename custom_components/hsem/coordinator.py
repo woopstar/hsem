@@ -104,6 +104,7 @@ from custom_components.hsem.planner.ev_planner import EVChargingPlan
 from custom_components.hsem.planner.ev_soc_economics import EVSoCEconomicsResult
 from custom_components.hsem.unknown_sensor_monitor import UnknownSensorMonitor
 from custom_components.hsem.utils.capacity_learner import CapacityLearner
+from custom_components.hsem.utils.charge_rate_learner import ChargeRateLearner
 from custom_components.hsem.utils.dynamic_floor import DynamicDischargeFloor
 from custom_components.hsem.utils.efficiency_learner import EfficiencyLearner
 from custom_components.hsem.utils.ev_delivered_energy import EVDeliveredEnergyTracker
@@ -387,6 +388,8 @@ class HSEMDataUpdateCoordinator(
         # Battery efficiency learner (issue #1431). The planner reads its
         # round trip only with hsem_batteries_learned_efficiency_enabled on.
         self._efficiency_learner: EfficiencyLearner = EfficiencyLearner()
+        # Grid charge power per battery temperature (issue #1513).
+        self._charge_rate_learner: ChargeRateLearner = ChargeRateLearner()
         # Session-local credit for vehicle APIs whose SoC updates lag behind
         # measured charger power. Never persisted across integration restarts.
         self._ev_delivered_energy_tracker = EVDeliveredEnergyTracker()

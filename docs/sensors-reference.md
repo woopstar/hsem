@@ -73,7 +73,7 @@ dashboards, automations, and Areas.
 | Device                         | Identifier suffix     | Entities                                                                                                                                                                                                                                                                                        |
 | ------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Controller**                 | _(none — legacy)_     | Working mode, degraded mode, read-only, hardware-writes, missing-entities, force-mode, last/next-updated, update-interval, applier-status, plan-explanation, daily-plan-vs-actual, recommendation-interval, force-working-mode selector, extended-attributes/verbose-logging/ML switches        |
-| **Battery & Energy**           | `_battery_energy`     | Battery SoC, effective discharge floor, battery efficiency, net consumption, PV curtailment, charge/discharge efficiency numbers, dynamic discharge floor switch                                                                                                                                |
+| **Battery & Energy**           | `_battery_energy`     | Battery SoC, effective discharge floor, battery efficiency, battery charge rate, net consumption, PV curtailment, charge/discharge efficiency numbers, dynamic discharge floor switch                                                                                                           |
 | **Hourly Consumption Profile** | `_hourly_consumption` | All 168 per-hour-block entities (`HSEMHouseConsumptionPowerSensor` + integral + utility-meter + 1/3/7/14-day averages × 24 hour blocks)                                                                                                                                                         |
 | **Financial**                  | `_financial`          | Export income, import cost, net grid balance, savings, performance (savings capture, actual benefit, missed opportunity, battery and solar utilisation, EV charging efficiency), monthly energy (self-sufficiency, battery cycles, battery wear cost, battery-side and AC-side round-trip loss) |
 | **Forecast**                   | `_forecast`           | Forecast accuracy, prediction accuracy, solar confidence, Solcast likelihood selector                                                                                                                                                                                                           |
@@ -1068,6 +1068,50 @@ step and each direction weighs its latest 200 samples.
 The sums are stored in `.storage/hsem_battery_efficiency.json` and survive a
 restart. A file from another schema version is not read. `hsem.log` then holds one
 info line, `Battery efficiency history of schema version … is not read`.
+
+---
+
+## Battery charge rate sensor
+
+**Entity:** `sensor.hsem_battery_charge_rate_sensor` (Battery & Energy device,
+diagnostic, W)
+
+A cold battery takes less charge power than the inverter's maximum charging
+power, and its BMS ramps the power up slowly (issue #1513). HSEM measures the
+average battery charge power of every `batteries_charge_grid` slot it ran,
+ramp included, and files it under the battery temperature at the start of the
+slot. It needs the battery temperature
+(`hsem_huawei_solar_batteries_temperature`) and the battery charge/discharge
+power (`hsem_huawei_solar_batteries_charge_discharge_power`) sensors.
+
+A slot is not a sample when something other than the battery set its power:
+the commanded charging power or grid charge maximum power was below the
+planner's limit and the battery reached 80 % of it (top-up scaling, phase
+limiter), the SoC came within 5 % of the grid charge cutoff, less than half
+the slot was observed, or the average stayed below 100 W.
+
+The **state** is the grid charge power the plan in force was made with: the
+limit the planner got, or the maximum charging power when it got none.
+
+| Attribute                  | Meaning                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `enabled`                  | `hsem_batteries_cold_charge_limit_enabled`                                                       |
+| `temperature_entity`       | The configured battery temperature sensor                                                        |
+| `grid_charge_limit_w`      | Grid charge limit this cycle's plan gets, `null` for none                                        |
+| `grid_charge_limit_source` | `temperature` (learned), `inverter` (grid charge maximum power) or `none`                        |
+| `grid_charge_limit_reason` | `applied`, `disabled`, `no_temperature`, `learning` (band has too few samples) or `not_limiting` |
+| `battery_temperature_c`    | Battery temperature in °C                                                                        |
+| `temperature_band`         | Band of that temperature, for example `15–20 °C`                                                 |
+| `learned_power_w`          | Learned power of that band, `null` while learning                                                |
+| `min_samples_per_band`     | Samples a band needs before it is used (3)                                                       |
+| `max_sample_age_days`      | Older samples are ignored (60)                                                                   |
+| `bands`                    | Per band: `band`, `samples`, `learned_power_w`, `last_sample_at` (not recorded)                  |
+
+The learned power of a band is the median of its newest 10 samples. While
+`hsem_batteries_cold_charge_limit_enabled` is on it lowers the planner's grid
+charge maximum power (`battery_max_grid_charge_power_w`); it never raises it.
+The samples are stored in `.storage/hsem_charge_rate.json` and survive a
+restart.
 
 ---
 

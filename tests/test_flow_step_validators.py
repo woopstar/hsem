@@ -57,6 +57,7 @@ _VALID_BATTERY_ECONOMICS_INPUT: dict[str, Any] = {
     "hsem_terminal_price_tail_enabled": False,
     "hsem_load_reserve_enabled": False,
     "hsem_batteries_learned_efficiency_enabled": False,
+    "hsem_batteries_cold_charge_limit_enabled": False,
 }
 
 _VALID_OCPP_INPUT: dict[str, Any] = {

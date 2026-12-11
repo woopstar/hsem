@@ -32,6 +32,16 @@
 | Charge/discharge power               | `sensor.batteries_charge_discharge_power`               | W    | ✅ `hsem_huawei_solar_batteries_charge_discharge_power` (issue #831) — signed instantaneous battery power; positive = charging, negative = discharging. Required with phase-aware charging; otherwise optional and used for the savings tracker's discharge savings (issue #1266) |
 | TOU charging and discharging periods | `sensor.batteries_tou_charging_and_discharging_periods` | —    | ✅ `hsem_huawei_solar_batteries_tou_charging_and_discharging_periods`                                                                                                                                                                                                             |
 
+Each battery unit is its own device in Huawei Solar, `Battery 1` and
+`Battery 2`, with its own sensors:
+
+| Friendly name   | Entity ID                      | Unit | Used by HSEM                                                                                                                                       |
+| --------------- | ------------------------------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BMS temperature | `sensor.battery_1_temperature` | °C   | ✅ `hsem_huawei_solar_batteries_temperature` (issue #1513), optional: the battery temperature the grid charge power is learned and planned against |
+
+The upstream register is `STORAGE_UNIT_1_BATTERY_TEMPERATURE` (translation key
+`bms_temperature`). With two units, pick the one that is coldest in winter.
+
 There is no AC-side battery power or energy entity. The LUNA2000 is
 DC-coupled to the inverter, and `sensor.inverter_active_power` is PV and
 battery together. `hsem_battery_ac_power_entity` (monthly AC-side round-trip
