@@ -64,6 +64,16 @@ Activate this skill when your change touches any of these HA integration surface
 - [ ] Notify platforms of updates via `homeassistant.helpers.dispatcher`
 - [ ] Prefix all custom event names with the domain name
 
+### Repairs
+
+- [ ] A problem the user should act on raises a repair issue (`ir.async_create_issue`)
+      that clears itself when the condition ends. Keep it in step from a per-cycle path
+      that always runs, never from a feature path that returns early.
+- [ ] A side effect on another integration (enabling its entity, changing its option)
+      goes through a **fixable** repair the user confirms, never silently.
+- [ ] Fix flows live in `repairs.py` (`async_create_fix_flow`). Recipe, data and
+      translation layout, and tests: `references/repairs-fix-flow.md`.
+
 ## Section 2 — Style Guidelines
 
 - [ ] File headers: every `.py` file starts with a docstring describing what the file does
@@ -85,6 +95,12 @@ Activate this skill when your change touches any of these HA integration surface
 - [ ] No unmerged dependencies
 
 ## Section 4 — Testing
+
+- An entity-registry check under a `MagicMock` `hass` sees a `MagicMock` entry whose
+  attributes are all truthy. Test `isinstance(entry.disabled_by, er.RegistryEntryDisabler)`,
+  never `entry.disabled_by is not None`, or every validator test sees entities as disabled.
+- Before moving or renaming a private helper, `grep -rn <name> tests/`: tests import
+  privates directly.
 
 - [ ] Use mock-based approach (`MagicMock`/`AsyncMock`) — compatible with Windows
 - [ ] Config flow tests: fresh install, reconfigure, abort-on-duplicate, validation errors
