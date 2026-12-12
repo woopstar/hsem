@@ -1082,7 +1082,15 @@ average battery charge power of every `batteries_charge_grid` slot it ran,
 ramp included, and files it under the battery temperature at the start of the
 slot. It needs the battery temperature
 (`hsem_huawei_solar_batteries_temperature`) and the battery charge/discharge
-power (`hsem_huawei_solar_batteries_charge_discharge_power`) sensors.
+power (`hsem_huawei_solar_batteries_charge_discharge_power`) sensors. Huawei
+Solar creates the battery temperature disabled; while it is, a fixable repair
+issue offers to enable it.
+
+The average covers the whole observed slot, so a slow start inside the slot
+lowers it. The BMS warms while it charges, and a slot is filed under the
+temperature at its **start**. Both choices make the learned power
+conservative: a charge that starts cold is planned at the power the battery
+took while still cold.
 
 A slot is not a sample when something other than the battery set its power:
 the commanded charging power or grid charge maximum power was below the

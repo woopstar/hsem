@@ -739,7 +739,7 @@ class TestFlowValidatorsUseConfigValidator:
         def _suggested(schema: vol.Schema) -> object:
             for key in schema.schema:
                 if key == "hsem_huawei_solar_batteries_temperature":
-                    return (key.description or {}).get("suggested_value")
+                    return (key.description or {}).get("suggested_value")  # pyright: ignore[reportAttributeAccessIssue]
             raise AssertionError("battery temperature field missing")
 
         entry = MagicMock()

@@ -270,7 +270,7 @@
           "hsem_huawei_solar_inverter_active_power_control": "Vælg vekselretterens sensor for aktiv effektkontrol (deaktiveret som standard i Huawei Solar). HSEM læser den tilbage for at verificere skrivninger af netteksportgrænsen. Lad feltet være tomt, hvis en EMMA styrer dit anlæg: Huawei Solar har ingen sådan sensor for EMMA, og grænsen skrives så uden verificering. Vælg ikke en effektsensor som vekselretterens aktive effekt.",
           "hsem_huawei_solar_batteries_forcible_charge": "Vælg sensoren der angiver om tvungen opladning er aktiv.",
           "hsem_huawei_solar_batteries_charge_discharge_power": "Vælg sensoren, der rapporterer den fortegnsbestemte øjeblikkelige batteri op-/afladningseffekt (positiv = opladning, negativ = afladning). Kræves af den live fasebevidste opladningssikkerhedsbegrænser (issue #831) for at fjerne Huaweis eget bidrag fra det live faseøjebliksbillede, før rådighedsmargenen beregnes. Valgfrit — kræves kun når fasebevidst opladning er aktiveret. Bruges også af besparelsessporingen: uden den tælles besparelser fra batteriafladning ikke med.",
-          "hsem_huawei_solar_batteries_temperature": "Valgfrit. Vælg batteriets temperatursensor fra Huawei Solar-integrationen, for eksempel sensor.battery_1_temperature. HSEM lærer, hvilken netopladningseffekt batteriet tager ved hver temperatur, og indstillingen Planlæg netopladning efter batteriets temperatur bruger den. Indlæringen kræver også sensoren for batteriets op-/afladningseffekt.",
+          "hsem_huawei_solar_batteries_temperature": "Valgfrit. Vælg batteriets temperatursensor fra Huawei Solar-integrationen, for eksempel sensor.battery_1_temperature. HSEM lærer, hvilken netopladningseffekt batteriet tager ved hver temperatur, og indstillingen Planlæg netopladning efter batteriets temperatur bruger den. Indlæringen kræver også sensoren for batteriets op-/afladningseffekt. Huawei Solar opretter sensoren deaktiveret. HSEM foreslår den her alligevel, og et reparationsproblem aktiverer den, når du bekræfter.",
           "hsem_huawei_solar_batteries_grid_charge_maximum_power": "Vælg tal-enheden, der sætter Huaweis maksimale loft for netopladningseffekt (W). Skrives af den live fasebevidste opladningssikkerhedsbegrænser (issue #831) for at holde netfinansieret opladning under hovedsikringens per-fase-grænse. Valgfrit — kræves kun når fasebevidst opladning er aktiveret. Når fasebevidst opladning er slået fra, læser planlæggeren værdien og planlægger netopladning inden for den.",
           "hsem_huawei_solar_device_id_tou_controller": "Vælg din EMMA-enhed, hvis en EMMA styrer dine batterier. HSEM sender så TOU-perioder og netteksportgrænsen til EMMA'en i stedet for batteri- og vekselretterenhederne; vælg også EMMA'ens arbejdstilstands- og TOU-periode-enheder ovenfor. Lad feltet være tomt ved direkte styring af LUNA2000-batterier."
         },
@@ -840,7 +840,7 @@
           "hsem_huawei_solar_device_id_inverter_2": "Vælg din sekundære Huawei-vekselretterenhed, hvis relevant.",
           "hsem_huawei_solar_inverter_active_power_control": "Vælg vekselretterens sensor for aktiv effektkontrol (deaktiveret som standard i Huawei Solar). HSEM læser den tilbage for at verificere skrivninger af netteksportgrænsen. Lad feltet være tomt, hvis en EMMA styrer dit anlæg: Huawei Solar har ingen sådan sensor for EMMA, og grænsen skrives så uden verificering. Vælg ikke en effektsensor som vekselretterens aktive effekt.",
           "hsem_huawei_solar_batteries_charge_discharge_power": "Vælg sensoren, der rapporterer den fortegnsbestemte øjeblikkelige batteri op-/afladningseffekt (positiv = opladning, negativ = afladning). Kræves af den live fasebevidste opladningssikkerhedsbegrænser (issue #831) for at fjerne Huaweis eget bidrag fra det live faseøjebliksbillede, før rådighedsmargenen beregnes. Valgfrit — kræves kun når fasebevidst opladning er aktiveret. Bruges også af besparelsessporingen: uden den tælles besparelser fra batteriafladning ikke med.",
-          "hsem_huawei_solar_batteries_temperature": "Valgfrit. Vælg batteriets temperatursensor fra Huawei Solar-integrationen, for eksempel sensor.battery_1_temperature. HSEM lærer, hvilken netopladningseffekt batteriet tager ved hver temperatur, og indstillingen Planlæg netopladning efter batteriets temperatur bruger den. Indlæringen kræver også sensoren for batteriets op-/afladningseffekt.",
+          "hsem_huawei_solar_batteries_temperature": "Valgfrit. Vælg batteriets temperatursensor fra Huawei Solar-integrationen, for eksempel sensor.battery_1_temperature. HSEM lærer, hvilken netopladningseffekt batteriet tager ved hver temperatur, og indstillingen Planlæg netopladning efter batteriets temperatur bruger den. Indlæringen kræver også sensoren for batteriets op-/afladningseffekt. Huawei Solar opretter sensoren deaktiveret. HSEM foreslår den her alligevel, og et reparationsproblem aktiverer den, når du bekræfter.",
           "hsem_huawei_solar_batteries_grid_charge_maximum_power": "Vælg tal-enheden, der sætter Huaweis maksimale loft for netopladningseffekt (W). Skrives af den live fasebevidste opladningssikkerhedsbegrænser (issue #831) for at holde netfinansieret opladning under hovedsikringens per-fase-grænse. Valgfrit — kræves kun når fasebevidst opladning er aktiveret. Når fasebevidst opladning er slået fra, læser planlæggeren værdien og planlægger netopladning inden for den.",
           "hsem_huawei_solar_device_id_tou_controller": "Vælg din EMMA-enhed, hvis en EMMA styrer dine batterier. HSEM sender så TOU-perioder og netteksportgrænsen til EMMA'en i stedet for batteri- og vekselretterenhederne; vælg også EMMA'ens arbejdstilstands- og TOU-periode-enheder ovenfor. Lad feltet være tomt ved direkte styring af LUNA2000-batterier."
         },
@@ -1705,6 +1705,17 @@
     }
   },
   "issues": {
+    "battery_temperature_disabled": {
+      "title": "Huawei Solar-batteritemperaturen {entity_id} er deaktiveret",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Aktivér batteriets temperatursensor",
+            "description": "HSEM bruger {entity_id} til at lære, hvilken netopladningseffekt batteriet tager ved hver temperatur. Huawei Solar opretter sensoren deaktiveret, så den har ingen værdi.\n\nIndsend for at aktivere den. Home Assistant genindlæser derefter Huawei Solar-integrationen, hvilket tager omkring 30 sekunder, og læser ét register mere fra batteriet. Vil du ikke bruge en batteritemperatur, så ryd feltet Huawei batteritemperatursensor under Indstillinger → Enheder og tjenester → HSEM → Konfigurer → Huawei Solar."
+          }
+        }
+      }
+    },
     "ocpp_charger_blocked": {
       "title": "OCPP-lader {cpid} ignorerer HSEM's start",
       "description": "HSEM startede lader {cpid} med en positiv ladeprofil, men den bliver i {status} og leverer ingen strøm. HSEM har prøvet gendannelsen for sin {handler} device handler 3 gange.\n\nTjek laderens egen app eller display for et lokalt stop eller en lås. På en go-e Charger skal force state sættes tilbage til neutral. Denne meddelelse forsvinder af sig selv, når laderen begynder at lade."

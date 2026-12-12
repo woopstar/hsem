@@ -42,6 +42,16 @@ Each battery unit is its own device in Huawei Solar, `Battery 1` and
 The upstream register is `STORAGE_UNIT_1_BATTERY_TEMPERATURE` (translation key
 `bms_temperature`). With two units, pick the one that is coldest in winter.
 
+Huawei Solar creates the BMS temperature **disabled** for LUNA2000 batteries
+(it is enabled by default only for LG RESU). HSEM finds it in the entity
+registry by platform `huawei_solar` and translation key `bms_temperature`,
+suggests it in the Huawei Solar step even while it is disabled, and raises a
+fixable repair issue, _Huawei Solar battery temperature … is disabled_. Submitting
+the repair enables the entity; Home Assistant then reloads Huawei Solar
+(about 30 s), which polls one more register. HSEM never enables it without
+that confirmation. It can also be enabled by hand on the `Battery 1` device
+page under the disabled entities.
+
 There is no AC-side battery power or energy entity. The LUNA2000 is
 DC-coupled to the inverter, and `sensor.inverter_active_power` is PV and
 battery together. `hsem_battery_ac_power_entity` (monthly AC-side round-trip
