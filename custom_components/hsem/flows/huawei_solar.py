@@ -9,19 +9,34 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.selector import selector
 
+from custom_components.hsem.utils.battery_temperature import (
+    find_bms_temperature_entity_id,
+)
 from custom_components.hsem.utils.config_validator import (
     async_validate_device_ids,
     async_validate_entity_ids,
     merge_errors,
 )
-from custom_components.hsem.utils.misc import get_config_value
+from custom_components.hsem.utils.misc import get_config_value, optional_entity_id
 from custom_components.hsem.utils.schema import vol
 
 
 async def get_huawei_solar_step_schema(
     config_entry: ConfigEntry | None,
+    hass: HomeAssistant | None = None,
 ) -> vol.Schema:  # NOSONAR
-    """Return the data schema for the 'huawei_solar' step."""
+    """Return the data schema for the 'huawei_solar' step.
+
+    Args:
+        config_entry: The entry being reconfigured, or ``None`` on setup.
+        hass: Used to suggest the Huawei Solar battery temperature entity
+            when none is stored yet (issue #1513), even while it is disabled.
+    """
+    battery_temperature = optional_entity_id(
+        get_config_value(config_entry, "hsem_huawei_solar_batteries_temperature")
+    )
+    if battery_temperature is None and hass is not None:
+        battery_temperature = find_bms_temperature_entity_id(hass)
     return vol.Schema(
         {
             vol.Required(
@@ -104,6 +119,16 @@ async def get_huawei_solar_step_schema(
                     "hsem_huawei_solar_batteries_charge_discharge_power",
                 ),
             ): selector({"entity": {"domain": "sensor"}}),
+            # Optional and clearable (suggested value, not default): only the
+            # grid charge power per temperature uses it (issue #1513).
+            vol.Optional(
+                "hsem_huawei_solar_batteries_temperature",
+                description=(
+                    {"suggested_value": battery_temperature}
+                    if battery_temperature
+                    else None
+                ),
+            ): selector({"entity": {"domain": "sensor"}}),
             vol.Required(
                 "hsem_huawei_solar_batteries_grid_charge_cutoff_soc",
                 default=get_config_value(
@@ -177,6 +202,7 @@ async def validate_huawei_solar_input(
             "hsem_huawei_solar_batteries_maximum_discharging_power",
             "hsem_huawei_solar_batteries_grid_charge_maximum_power",
             "hsem_huawei_solar_batteries_charge_discharge_power",
+            "hsem_huawei_solar_batteries_temperature",
         ],
     )
 

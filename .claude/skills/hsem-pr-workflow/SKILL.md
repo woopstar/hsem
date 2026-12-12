@@ -30,6 +30,25 @@ Or run all at once:
 
 Verify: `git --no-optional-locks status` shows only intended changes.
 
+- Never bypass the pre-commit hooks (`--no-verify`, `-c core.hooksPath=/dev/null`),
+  even after running the gates by hand: the hooks are the same checks CI runs.
+- Commit before running `./scripts/quality.sh patch-coverage`: it diffs
+  `origin/main...HEAD`, so uncommitted new files are left out of the diff.
+
+### A test fails that your change does not touch
+
+Before you treat it as your regression or "fix" it, run it on `origin/main` in a
+throwaway detached worktree:
+
+```bash
+git -C /workspaces/hsem worktree add --detach /workspaces/worktrees/hsem-main-check origin/main
+# run the failing tests there, then:
+git -C /workspaces/hsem worktree remove --force /workspaces/worktrees/hsem-main-check
+```
+
+If it fails there too, it is pre-existing: name it in the PR description, and leave it
+out of the change.
+
 Run everything from the task's own worktree (see `hsem-pre-flight` Step 1), never from
 the shared main checkout at `/workspaces/hsem`.
 

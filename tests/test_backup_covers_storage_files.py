@@ -172,7 +172,7 @@ def test_the_store_check_sees_every_import_form() -> None:
 
 
 def test_the_guard_fails_without_the_files_added_for_issue_1447() -> None:
-    """With the list of schema version 1, the four newer stores are reported."""
+    """With the list of schema version 1, the newer stores are reported."""
     version_1 = set(HISTORY_FILES[:5])
 
     missing = unbacked_storage_files(_modules(), version_1)
@@ -182,4 +182,5 @@ def test_the_guard_fails_without_the_files_added_for_issue_1447() -> None:
         "hsem_energy_history.json",
         "hsem_price_history.json",
         "hsem_what_if_history.json",
+        "hsem_charge_rate.json",
     }

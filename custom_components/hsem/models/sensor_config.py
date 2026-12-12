@@ -209,6 +209,9 @@ class SensorConfig:
     #: own contribution from the live phase snapshot before computing
     #: headroom; ``None`` makes the limiter fail closed.
     huawei_solar_batteries_charge_discharge_power: str | None = None
+    #: Battery (BMS) temperature sensor, e.g. ``sensor.battery_1_temperature``
+    #: (issue #1513).  ``None`` disables the cold charge limit.
+    huawei_solar_batteries_temperature: str | None = None
     huawei_solar_batteries_tou_charging_and_discharging_periods: str | None = None
     huawei_solar_batteries_excess_pv_energy_use_in_tou: str | None = None
     huawei_solar_batteries_forcible_charge: str | None = None
@@ -281,6 +284,8 @@ class SensorConfig:
     batteries_discharge_efficiency: float = 98.0
     # Plan with the measured round-trip efficiency (issue #1431).
     batteries_learned_efficiency_enabled: bool = False
+    # Plan grid charge at the power learned for the temperature (#1513).
+    batteries_cold_charge_limit_enabled: bool = False
     batteries_purchase_price: float = 0.0
     batteries_expected_cycles: int = 6000
     #: User-configured per-kWh cycle cost. When > 0 it is added directly to

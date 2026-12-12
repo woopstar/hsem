@@ -27,6 +27,7 @@ from custom_components.hsem.utils.config_validator import (
     validate_power_limits,
     validate_price,
 )
+from custom_components.hsem.utils.schema import vol
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -727,6 +728,30 @@ class TestFlowValidatorsUseConfigValidator:
             result["hsem_huawei_solar_batteries_grid_charge_maximum_power"]  # pyright: ignore[reportIndexIssue]
             == "number.gcmp"
         )
+
+    @pytest.mark.asyncio
+    async def test_huawei_solar_step_suggests_a_stored_battery_temperature(self):
+        """The battery temperature (issue #1513) is suggested, never a default."""
+        from custom_components.hsem.flows.huawei_solar import (
+            get_huawei_solar_step_schema,
+        )
+
+        def _suggested(schema: vol.Schema) -> object:
+            for key in schema.schema:
+                if key == "hsem_huawei_solar_batteries_temperature":
+                    return (key.description or {}).get("suggested_value")  # pyright: ignore[reportAttributeAccessIssue]
+            raise AssertionError("battery temperature field missing")
+
+        entry = MagicMock()
+        entry.data = {}
+        entry.options = {
+            "hsem_huawei_solar_batteries_temperature": "sensor.battery_1_temperature"
+        }
+        assert (
+            _suggested(await get_huawei_solar_step_schema(entry))
+            == "sensor.battery_1_temperature"
+        )
+        assert _suggested(await get_huawei_solar_step_schema(None)) is None
 
     @pytest.mark.asyncio
     async def test_validate_months_empty_winter(self):

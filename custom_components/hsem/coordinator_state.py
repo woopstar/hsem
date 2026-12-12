@@ -57,6 +57,7 @@ from custom_components.hsem.models.what_if_history import WhatIfHistory
 from custom_components.hsem.planner.ev_planner import EVChargingPlan
 from custom_components.hsem.planner.ev_soc_economics import EVSoCEconomicsResult
 from custom_components.hsem.utils.capacity_learner import CapacityLearner
+from custom_components.hsem.utils.charge_rate_learner import ChargeRateLearner
 from custom_components.hsem.utils.dynamic_floor import DynamicDischargeFloor
 from custom_components.hsem.utils.efficiency_learner import EfficiencyLearner
 from custom_components.hsem.utils.ev_delivered_energy import EVDeliveredEnergyTracker
@@ -94,6 +95,7 @@ class CoordinatorSharedState(_Base):
     _forecast_coverage: ForecastCoverage | None
     _dynamic_floor: DynamicDischargeFloor
     _efficiency_learner: EfficiencyLearner
+    _charge_rate_learner: ChargeRateLearner
     _effective_discharge_floor_diag: dict | None
     _effective_discharge_floor_profile: list[tuple[str, float]] | None
     _effective_discharge_floor_pct: float | None

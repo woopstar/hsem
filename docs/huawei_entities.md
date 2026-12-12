@@ -32,6 +32,22 @@
 | Charge/discharge power               | `sensor.batteries_charge_discharge_power`               | W    | ✅ `hsem_huawei_solar_batteries_charge_discharge_power` (issue #831) — signed instantaneous battery power; positive = charging, negative = discharging. Required with phase-aware charging; otherwise optional and used for the savings tracker's discharge savings (issue #1266) |
 | TOU charging and discharging periods | `sensor.batteries_tou_charging_and_discharging_periods` | —    | ✅ `hsem_huawei_solar_batteries_tou_charging_and_discharging_periods`                                                                                                                                                                                                             |
 
+Each battery unit is its own device in Huawei Solar, `Battery 1` and
+`Battery 2`, with its own sensors:
+
+| Friendly name   | Entity ID                      | Unit | Used by HSEM                                                                                                                                       |
+| --------------- | ------------------------------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BMS temperature | `sensor.battery_1_temperature` | °C   | ✅ `hsem_huawei_solar_batteries_temperature` (issue #1513), optional: the battery temperature the grid charge power is learned and planned against |
+
+The upstream register is `STORAGE_UNIT_1_BATTERY_TEMPERATURE` (translation key
+`bms_temperature`). With two units, pick the one that is coldest in winter.
+
+Huawei Solar creates the BMS temperature **disabled** for LUNA2000 batteries
+(it is enabled by default only for LG RESU). HSEM finds it in the entity
+registry by platform `huawei_solar` and translation key `bms_temperature` and
+suggests it in the Huawei Solar step even while it is disabled. See
+[Entities Huawei Solar creates disabled](#entities-huawei-solar-creates-disabled).
+
 There is no AC-side battery power or energy entity. The LUNA2000 is
 DC-coupled to the inverter, and `sensor.inverter_active_power` is PV and
 battery together. `hsem_battery_ac_power_entity` (monthly AC-side round-trip
@@ -170,3 +186,34 @@ treated as `WorkingModes.TimeOfUse`.
 | Power factor         | `sensor.power_meter_power_factor`         | —     | —                                                                                                          |
 | Reactive energy      | `sensor.power_meter_reactive_energy`      | kvarh | —                                                                                                          |
 | Reactive power       | `sensor.power_meter_reactive_power`       | var   | —                                                                                                          |
+
+---
+
+## Entities Huawei Solar creates disabled
+
+Huawei Solar disables these entities HSEM can use by default
+(`entity_registry_enabled_default=False` in its `sensor.py`):
+
+| Entity                                              | HSEM setting                                        | Needed for                         |
+| --------------------------------------------------- | --------------------------------------------------- | ---------------------------------- |
+| `sensor.batteries_rated_capacity`                   | `hsem_huawei_solar_batteries_rated_capacity`        | Required: battery size             |
+| `sensor.inverter_active_power_control`              | `hsem_huawei_solar_inverter_active_power_control`   | Verifying grid export limit writes |
+| `sensor.power_meter_phase_a_voltage` (and `b`, `c`) | `hsem_huawei_solar_power_meter_phase_a_voltage` (…) | Phase-aware charging               |
+| `sensor.battery_1_temperature` (BMS temperature)    | `hsem_huawei_solar_batteries_temperature`           | Grid charge power per temperature  |
+
+A disabled entity has no state, so HSEM treats it as missing (issue #1513):
+
+- The config flow accepts a disabled entity: it exists, it only has no state
+  yet. Only an entity that is neither in the state machine nor in the entity
+  registry is `entity_not_found`.
+- While any input entity HSEM reads is disabled, Settings → Repairs shows one
+  fixable issue, _HSEM input entities are disabled_, listing them. Submitting
+  it enables them. Home Assistant then reloads the integrations they belong
+  to (about 30 s), and Huawei Solar polls their registers from then on. The
+  issue updates when the list changes and clears itself when it is empty.
+- HSEM never enables another integration's entity without that
+  confirmation, because enabling one reloads that integration and adds Modbus
+  load.
+
+The check covers every entity HSEM reads, not only Huawei Solar's, so a
+disabled price or EV sensor appears in the same issue.

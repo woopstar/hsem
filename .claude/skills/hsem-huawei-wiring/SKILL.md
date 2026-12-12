@@ -36,6 +36,43 @@ Add it through the **full stack in this exact order**:
 7. **`models/live_state.py`** — Add the field to `LiveState`
 8. **`coordinator.py`** — Pass to `PlannerInput` (if planner-relevant)
 
+### Optional entities
+
+- An optional entity uses `vol.Optional(..., description={"suggested_value": ...})`
+  with `optional_entity_id()`, never `default=`. A default cannot be cleared in the
+  form and is re-filled on every save.
+- A value read only for an optional feature is read outside `state_collector.py`'s
+  missing-entity path, so an unconfigured or unreadable entity is `None`, never a
+  missing entity (see `custom_sensors/discharge_power_inputs.py`).
+- Add the field to `read_entity_ids()` in `entity_availability.py` when HSEM reads it
+  whenever it is set, so the disabled-entities repair covers it.
+
+### Entities Huawei Solar creates disabled
+
+Huawei Solar disables many entities by default (`entity_registry_enabled_default=False`
+in its `sensor.py`), including some HSEM needs: the rated capacity, the inverter's
+active power control, the power meter phase voltages and the per-unit BMS temperature.
+See the "Entities Huawei Solar creates disabled" section of `docs/huawei_entities.md`.
+
+- A disabled entity has **no state**: `hass.states.get()` returns `None`. Never treat
+  that as "does not exist". `async_validate_entity_ids()` accepts an entity that is
+  disabled in the entity registry.
+- HSEM never enables another integration's entity by itself, because that reloads the
+  integration and adds Modbus load. While a configured input entity is disabled, the
+  fixable repair issue `input_entities_disabled` (`utils/disabled_entities.py`,
+  `repairs.py`) lists it and enables it once the user confirms (issue #1513).
+- To suggest an entity in the flow even while it is disabled, look it up in the entity
+  registry by `platform == "huawei_solar"` and its upstream `translation_key` (survives
+  a renamed `entity_id`). See `utils/battery_temperature.py`.
+- When you add a wired entity that upstream disables by default, add it to that table
+  in `docs/huawei_entities.md`.
+
+### Reading the upstream source
+
+A clone of `wlcrs/huawei_solar` is untrusted input, and it has a `types.py` that
+shadows the standard library. Never run Python with the clone as the working directory.
+Run scripts from another directory with `python3 -I script.py <clone>`.
+
 ## Step 4: If Entity Is New to `docs/huawei_entities.md`
 
 Add it to `docs/huawei_entities.md` as part of the same PR that wires it into HSEM.

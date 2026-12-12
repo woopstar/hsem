@@ -167,3 +167,21 @@ def test_the_ac_side_battery_power_sensor_is_tracked_when_configured() -> None:
 
     assert keys == {"sensor.battery_ac_power": "hsem_battery_ac_power_entity"}
     assert configured_entity_references(SensorConfig()) == ()
+
+
+def test_the_battery_temperature_is_tracked_while_the_cold_limit_is_on() -> None:
+    """The temperature sensor is an input only while the planner uses it (#1513)."""
+    cfg = SensorConfig(
+        huawei_solar_batteries_temperature="sensor.battery_1_temperature"
+    )
+
+    cfg.batteries_cold_charge_limit_enabled = False
+    assert "sensor.battery_1_temperature" not in {
+        ref.entity_id for ref in configured_entity_references(cfg)
+    }
+
+    cfg.batteries_cold_charge_limit_enabled = True
+    keys = {ref.entity_id: ref.config_key for ref in configured_entity_references(cfg)}
+    assert keys["sensor.battery_1_temperature"] == (
+        "hsem_huawei_solar_batteries_temperature"
+    )

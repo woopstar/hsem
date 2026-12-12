@@ -131,6 +131,15 @@ async def get_battery_economics_step_schema(  # NOSONAR
                     )
                 ),
             ): selector({"boolean": {}}),
+            # --- Grid charge power at the battery temperature (#1513) ---
+            vol.Required(
+                "hsem_batteries_cold_charge_limit_enabled",
+                default=bool(
+                    get_config_value(
+                        config_entry, "hsem_batteries_cold_charge_limit_enabled"
+                    )
+                ),
+            ): selector({"boolean": {}}),
             # --- Planner hysteresis (anti-flapping, issues #315 / #372) ---
             vol.Required(
                 "hsem_planner_hysteresis_enabled",
@@ -238,6 +247,7 @@ async def validate_battery_economics_input(
         "hsem_batteries_charge_efficiency",
         "hsem_batteries_discharge_efficiency",
         "hsem_batteries_learned_efficiency_enabled",
+        "hsem_batteries_cold_charge_limit_enabled",
         "hsem_planner_hysteresis_enabled",
         "hsem_planner_hysteresis_absolute",
         "hsem_planner_hysteresis_percentage",

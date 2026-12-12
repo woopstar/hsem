@@ -25,6 +25,7 @@ from custom_components.hsem.models.performance_tracker import PerformanceTracker
 from custom_components.hsem.models.price_history_tracker import PriceHistoryTracker
 from custom_components.hsem.models.savings_tracker import SavingsTracker
 from custom_components.hsem.models.what_if_history import WhatIfHistory
+from custom_components.hsem.utils.charge_rate_learner import ChargeRateLearner
 from custom_components.hsem.utils.efficiency_learner import EfficiencyLearner
 from custom_components.hsem.utils.prediction_tracker import PredictionTracker
 
@@ -63,6 +64,9 @@ def _coordinator(
     coordinator._what_if_history = WhatIfHistory(
         history_file=str(tmp_path / "what_if.json")
     )
+    coordinator._charge_rate_learner = ChargeRateLearner(
+        history_file=str(tmp_path / "charge_rate.json")
+    )
     return cast(CoordinatorSharedState, coordinator)
 
 
@@ -86,6 +90,7 @@ class TestPersistAllTrackers:
             "performance.json",
             "efficiency.json",
             "what_if.json",
+            "charge_rate.json",
         ):
             assert (tmp_path / name).exists(), name
 
@@ -165,7 +170,22 @@ class TestPersistAllTrackers:
             "_price_history_tracker",
             "_efficiency_learner",
             "_what_if_history",
+            "_charge_rate_learner",
         }
+
+    @pytest.mark.asyncio
+    async def test_charge_rate_learner_is_skipped_before_setup(
+        self, tmp_path: Path
+    ) -> None:
+        """Without a history file the charge rate learner is not written."""
+        coordinator = _coordinator(tmp_path)
+        coordinator._charge_rate_learner = ChargeRateLearner()
+        save_history = AsyncMock(return_value=True)
+        coordinator._charge_rate_learner.save_history = save_history  # type: ignore[method-assign]  # test spy
+
+        await persist_all_trackers(coordinator, only=["_charge_rate_learner"])
+
+        save_history.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_efficiency_learner_is_skipped_before_setup(
