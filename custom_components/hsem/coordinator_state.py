@@ -161,7 +161,6 @@ class CoordinatorSharedState(_Base):
     _load_forecast_recovery_replan_pending: bool
     _ml_history_status: MLHistoryStatus
     _ml_sensor_issue_raised: bool
-    _battery_temperature_issue_raised: bool
     _ml_predictor: ConsumptionPredictor | None
     _net_consumption_ema: float | None
     _next_update: str | None

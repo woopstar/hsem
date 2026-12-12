@@ -15,7 +15,6 @@ from custom_components.hsem.coordinator_state import CoordinatorSharedState
 from custom_components.hsem.models.hourly_recommendation import HourlyRecommendation
 from custom_components.hsem.models.live_state import LiveState
 from custom_components.hsem.models.sensor_config import SensorConfig
-from custom_components.hsem.utils.battery_temperature import sync_temperature_issue
 from custom_components.hsem.utils.charge_power_limit import (
     commanded_charge_power_w,
     grid_charge_soc_cutoff_pct,
@@ -91,9 +90,8 @@ async def async_track_charge_rate(
 ) -> None:
     """Feed this cycle's battery reading to the charge rate learner.
 
-    Keeps the repair issue for a disabled battery temperature entity in step
-    (issue #1513).  Learning runs only when a battery temperature and a
-    battery power sensor are configured.  Never raises: a failure here is logged and must not fail
+    Runs only when a battery temperature and a battery power sensor are
+    configured.  Never raises: a failure here is logged and must not fail
     the cycle that called it.
 
     Args:
@@ -103,15 +101,6 @@ async def async_track_charge_rate(
         cfg: The sensor configuration.
     """
     try:
-        # A disabled temperature entity gets a fixable repair issue.
-        entry = getattr(coordinator, "_config_entry", None)
-        if entry is not None:
-            coordinator._battery_temperature_issue_raised = sync_temperature_issue(
-                coordinator.hass,
-                entry.entry_id,
-                cfg.huawei_solar_batteries_temperature,
-                getattr(coordinator, "_battery_temperature_issue_raised", None),
-            )
         learner = getattr(coordinator, "_charge_rate_learner", None)
         rec = getattr(coordinator, "_hourly_recommendation", None)
         if (

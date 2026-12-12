@@ -11,7 +11,6 @@ from homeassistant.helpers.selector import selector
 
 from custom_components.hsem.utils.battery_temperature import (
     find_bms_temperature_entity_id,
-    is_registered,
 )
 from custom_components.hsem.utils.config_validator import (
     async_validate_device_ids,
@@ -203,21 +202,9 @@ async def validate_huawei_solar_input(
             "hsem_huawei_solar_batteries_maximum_discharging_power",
             "hsem_huawei_solar_batteries_grid_charge_maximum_power",
             "hsem_huawei_solar_batteries_charge_discharge_power",
+            "hsem_huawei_solar_batteries_temperature",
         ],
     )
-    # The battery temperature may be disabled in Huawei Solar: it has no state
-    # then, but a repair issue enables it (issue #1513).  A registered entity
-    # is accepted.
-    temperature = user_input.get("hsem_huawei_solar_batteries_temperature")
-    if temperature:
-        temperature_errors = await async_validate_entity_ids(
-            hass,
-            user_input,
-            required_fields=[],
-            optional_fields=["hsem_huawei_solar_batteries_temperature"],
-        )
-        if temperature_errors and not is_registered(hass, str(temperature)):
-            entity_errors = merge_errors(entity_errors, temperature_errors)
 
     # --- device existence ---
     device_errors = await async_validate_device_ids(

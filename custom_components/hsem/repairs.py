@@ -1,9 +1,9 @@
 """Fix flows for HSEM's fixable repair issues.
 
-One issue is fixable: the selected Huawei Solar battery temperature entity is
-disabled (issue #1513).  Its fix enables the entity after the user confirms.
-Home Assistant then reloads Huawei Solar, and the temperature has a state
-from its next poll.
+One issue is fixable: input entities HSEM reads are disabled in the entity
+registry (issue #1513).  Its fix enables them after the user confirms.  Home
+Assistant then reloads the integrations they belong to, and the entities have
+a state from their next update.
 """
 
 from __future__ import annotations
@@ -14,27 +14,28 @@ from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.components.repairs.models import RepairsFlowResult
 from homeassistant.core import HomeAssistant
 
-from custom_components.hsem.utils.battery_temperature import (
-    TEMPERATURE_DISABLED_ISSUE_KEY,
-    enable_entity,
+from custom_components.hsem.utils.disabled_entities import (
+    DISABLED_ENTITIES_ISSUE_KEY,
+    enable_entities,
+    issue_entity_ids,
 )
 
 
-class EnableBatteryTemperatureFlow(ConfirmRepairFlow):
-    """Enable the battery temperature entity once the user confirms."""
+class EnableEntitiesFlow(ConfirmRepairFlow):
+    """Enable the disabled input entities once the user confirms."""
 
-    def __init__(self, entity_id: str) -> None:
-        """Remember the entity the issue is about."""
+    def __init__(self, entity_ids: list[str]) -> None:
+        """Remember the entities the issue is about."""
         super().__init__()
-        self._entity_id = entity_id
+        self._entity_ids = entity_ids
 
     @override
     async def async_step_confirm(
         self, user_input: dict[str, str] | None = None
     ) -> RepairsFlowResult:
-        """Enable the entity on submit; show the confirmation otherwise."""
+        """Enable the entities on submit; show the confirmation otherwise."""
         if user_input is not None:
-            enable_entity(self.hass, self._entity_id)
+            enable_entities(self.hass, self._entity_ids)
         return await super().async_step_confirm(user_input)
 
 
@@ -48,9 +49,7 @@ async def async_create_fix_flow(
     Raises:
         ValueError: For an issue HSEM has no fix flow for.
     """
-    entity_id = (data or {}).get("entity_id")
-    if issue_id.startswith(TEMPERATURE_DISABLED_ISSUE_KEY) and isinstance(
-        entity_id, str
-    ):
-        return EnableBatteryTemperatureFlow(entity_id)
+    entity_ids = issue_entity_ids(data)
+    if issue_id.startswith(DISABLED_ENTITIES_ISSUE_KEY) and entity_ids:
+        return EnableEntitiesFlow(entity_ids)
     raise ValueError(f"HSEM has no fix flow for repair issue {issue_id}")

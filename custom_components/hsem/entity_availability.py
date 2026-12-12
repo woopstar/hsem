@@ -8,6 +8,9 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 
 from custom_components.hsem.models.sensor_config import SensorConfig
+from custom_components.hsem.utils.disabled_entities import (
+    sync_disabled_entities_issue,
+)
 from custom_components.hsem.utils.logger import async_log
 
 
@@ -22,12 +25,26 @@ class EntityReference:
 class EntityAvailabilityTracker:
     """Log each configured input entity's unavailable and recovery transitions."""
 
-    def __init__(self) -> None:
-        """Initialise an empty per-entity availability history."""
+    def __init__(self, entry_id: str | None = None) -> None:
+        """Initialise an empty per-entity availability history.
+
+        Args:
+            entry_id: The config entry, for the repair issue of disabled
+                input entities (issue #1513).  ``None`` raises no issue.
+        """
         self._availability: dict[str, bool] = {}
+        self._entry_id = entry_id
+        self._disabled: tuple[str, ...] | None = None
 
     def track(self, hass: HomeAssistant, cfg: SensorConfig) -> None:
-        """Observe configured entities and log availability state transitions."""
+        """Observe configured entities and log availability state transitions.
+
+        Also keeps the repair issue for disabled input entities in step.
+        """
+        if self._entry_id is not None:
+            self._disabled = sync_disabled_entities_issue(
+                hass, self._entry_id, read_entity_ids(cfg), self._disabled
+            )
         references = configured_entity_references(cfg)
         configured_entity_ids = {reference.entity_id for reference in references}
 
@@ -66,6 +83,33 @@ class EntityAvailabilityTracker:
             reference.entity_id,
             reference.config_key,
         )
+
+
+#: Optional entities HSEM reads whenever they are configured, which the
+#: availability log only tracks for the feature that needs them.
+_ALWAYS_READ_FIELDS = (
+    "huawei_solar_batteries_charge_discharge_power",
+    "huawei_solar_batteries_grid_charge_maximum_power",
+    "huawei_solar_batteries_temperature",
+    "huawei_solar_inverter_active_power",
+    "huawei_solar_inverter_2_active_power",
+    "huawei_solar_power_meter_active_power",
+)
+
+
+def read_entity_ids(cfg: SensorConfig) -> list[str]:
+    """Return every configured input entity HSEM may read (issue #1513).
+
+    The entities of :func:`configured_entity_references` plus the optional
+    ones HSEM reads whenever they are set.
+    """
+    ids = [ref.entity_id for ref in configured_entity_references(cfg)]
+    ids.extend(
+        str(value)
+        for name in _ALWAYS_READ_FIELDS
+        if (value := getattr(cfg, name, None))
+    )
+    return ids
 
 
 def configured_entity_references(cfg: SensorConfig) -> tuple[EntityReference, ...]:

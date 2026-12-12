@@ -1083,8 +1083,8 @@ ramp included, and files it under the battery temperature at the start of the
 slot. It needs the battery temperature
 (`hsem_huawei_solar_batteries_temperature`) and the battery charge/discharge
 power (`hsem_huawei_solar_batteries_charge_discharge_power`) sensors. Huawei
-Solar creates the battery temperature disabled; while it is, a fixable repair
-issue offers to enable it.
+Solar creates the battery temperature disabled; while it is, the fixable
+repair issue _HSEM input entities are disabled_ offers to enable it.
 
 The average covers the whole observed slot, so a slow start inside the slot
 lowers it. The BMS warms while it charges, and a slot is filed under the

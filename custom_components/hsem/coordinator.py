@@ -219,7 +219,9 @@ class HSEMDataUpdateCoordinator(
         # Entity resolution cache (persisted across cycles).
         self._force_working_mode_entity: str | None = None
         self._tracked_entities: set[str] = set()
-        self._entity_availability_tracker = EntityAvailabilityTracker()
+        self._entity_availability_tracker = EntityAvailabilityTracker(
+            config_entry.entry_id
+        )
         # Logs why an HSEM sensor is unknown, once per reason change (#1482).
         self.unknown_sensor_monitor = UnknownSensorMonitor()
         # Unsubscribe callbacks for state-change listeners registered via
@@ -457,7 +459,9 @@ class HSEMDataUpdateCoordinator(
                             self, "_entity_availability_tracker", None
                         )
                         if availability_tracker is None:
-                            availability_tracker = EntityAvailabilityTracker()
+                            availability_tracker = EntityAvailabilityTracker(
+                                self._config_entry.entry_id
+                            )
                             self._entity_availability_tracker = availability_tracker
                         availability_tracker.track(hass, cfg)
                         monitor = getattr(self, "unknown_sensor_monitor", None)
