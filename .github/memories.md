@@ -3392,3 +3392,13 @@ The chart card the dashboards used before was archived on 4 December 2026 after 
 - Plotly.js 3+ drops plain-string titles. Axis titles are `title: { text: ... }` inside `layout`. The card-level `title:` is the card header and stays a string.
 - History averages over 5 minutes are `statistic: mean`, `period: 5minute`. That needs a sensor with a `state_class`.
 - The rejected plans chart has no time axis: `raw_plotly_config: true`, horizontal bars with `x`/`y` from `$ex`.
+
+## Hourly Utility Meters Always Report a Native Unit (issue #1515)
+
+`HSEMUtilityMeterSensor` pins its display unit (`unit_of_measurement`) to kWh, but core's `UtilityMeterSensor` starts with `native_unit_of_measurement = None` and only learns it from the first valid source reading. A value can exist before that: a restored state saved without a unit, or a scheduled reset that sets the meter to 0. `SensorEntity.state` then converts `None` -> kWh and raises `None is not a recognized energy unit` from `add_to_platform_finish`, so all 24 meters failed on every start and `load_forecast_ready` stayed false. The unit-less value lives in `core.restore_state`, not the entity registry, so deleting registry entries does not clear it; an add that fails also leaves the entity's source listeners behind (`'NoneType' object has no attribute 'states'`).
+
+**Rules:**
+
+- A wrapper that overrides `unit_of_measurement` must also return a valid native unit for every state that can hold a value. `HSEMUtilityMeterSensor.native_unit_of_measurement` falls back to kWh (the source is always HSEM's kWh integral sensor) until the source reports its own unit; the next restore-state save then writes kWh and heals the stored state.
+- HSEM appends each meter to `hass.data[DATA_UTILITY][source][DATA_TARIFF_SENSORS]` itself, so the meter removes itself from that list in `async_will_remove_from_hass`; otherwise a reload leaves removed meters there and the first source reading calls `start()` on an entity without `hass`.
+- Test wrappers of core sensor classes through the real `state` property (`tests/test_utility_meter_unit_fallback.py`), not only the constructor: a unit mismatch only shows up when HA computes the state.
