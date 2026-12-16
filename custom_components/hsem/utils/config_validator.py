@@ -23,6 +23,7 @@ from typing import Any
 
 from custom_components.hsem.utils.conversion import convert_months_to_int
 from custom_components.hsem.utils.datetime_utils import parse_time_of_day
+from custom_components.hsem.utils.disabled_entities import is_disabled
 from custom_components.hsem.utils.ev_economics_deadlines import (
     MAX_ECONOMICS_DEADLINES,
     economics_deadline_entries,
@@ -118,7 +119,10 @@ async def async_validate_entity_ids(
     required_fields: list[str],
     optional_fields: list[str] | None = None,
 ) -> dict[str, str]:
-    """Check that entity IDs in *user_input* exist in the HA state machine.
+    """Check that entity IDs in *user_input* exist in Home Assistant.
+
+    An entity exists when it has a state, or when it is disabled in the
+    entity registry (issue #1513).
 
     Runs format validation first; only entities with valid format are looked
     up in HA.  This avoids unnecessary registry queries for obviously bad
@@ -146,7 +150,11 @@ async def async_validate_entity_ids(
         value = user_input.get(field)
         if not value:
             continue
-        if not await async_entity_exists(hass, str(value)):
+        # A disabled entity has no state but exists: HSEM's repair issue
+        # offers to enable it (issue #1513).
+        if not await async_entity_exists(hass, str(value)) and not is_disabled(
+            hass, str(value)
+        ):
             errors[field] = "entity_not_found"
 
     return errors

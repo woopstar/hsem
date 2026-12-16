@@ -69,6 +69,7 @@ HISTORY_FILES: tuple[str, ...] = (
     "hsem_energy_history.json",
     "hsem_price_history.json",
     "hsem_what_if_history.json",
+    "hsem_charge_rate.json",
 )
 
 #: The price history. It belongs to one price source, so an import skips it

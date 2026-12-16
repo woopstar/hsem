@@ -118,6 +118,16 @@ def _get_efficiency_learner(
     return learner
 
 
+def _get_charge_rate_learner(
+    coordinator: CoordinatorSharedState,
+) -> Persistable | None:
+    """Return the charge rate learner only once its history file is set."""
+    learner = coordinator._charge_rate_learner
+    if not learner.history_file:
+        return None
+    return learner
+
+
 # Every field declared on ``CoordinatorSharedState`` (coordinator_state.py)
 # whose type exposes an ``async def save_history(self) -> bool`` method MUST
 # have a corresponding entry here, keyed by the exact attribute name.
@@ -131,6 +141,7 @@ TRACKER_REGISTRY: dict[str, Callable[[CoordinatorSharedState], Persistable | Non
     "_prediction_tracker": _get_prediction_tracker,
     "_price_history_tracker": _get_price_history_tracker,
     "_efficiency_learner": _get_efficiency_learner,
+    "_charge_rate_learner": _get_charge_rate_learner,
     "_what_if_history": _get_what_if_history,
 }
 

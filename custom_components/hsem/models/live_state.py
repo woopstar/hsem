@@ -127,6 +127,8 @@ class LiveState:
             then, and when the entity is unconfigured or unreadable.
         huawei_batteries_charge_discharge_power_w: Live signed battery
             charge/discharge power in Watts (issue #831); positive = charging.
+        battery_temperature_c: Battery (BMS) temperature in °C (issue #1513),
+            or ``None`` when unconfigured or unreadable.
         huawei_batteries_rated_capacity_wh: Nameplate capacity in Watt-hours.
         huawei_batteries_excess_pv_use_in_tou: Current excess PV use mode string.
         huawei_inverter_active_power_control: Active power control state string.
@@ -210,6 +212,7 @@ class LiveState:
     #: unconfigured/unavailable — the phase-aware charging limiter fails
     #: closed rather than assuming the battery is idle.
     huawei_batteries_charge_discharge_power_w: float | None = None
+    battery_temperature_c: float | None = None
     huawei_batteries_rated_capacity_wh: float | None = None
     huawei_batteries_excess_pv_use_in_tou: str | None = None
     huawei_batteries_forcible_charge_state: str | None = None

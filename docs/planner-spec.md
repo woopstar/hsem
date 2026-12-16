@@ -2942,6 +2942,46 @@ a small write the ceiling of the next plan, the feedback loop of issue #592.
 
 A value of zero is treated as no limit, not as "no grid charging".
 
+#### Grid charge power at the battery temperature (issue #1513)
+
+A cold battery takes less than the maximum charging power, and its BMS ramps
+the power up over tens of minutes. While
+`hsem_batteries_cold_charge_limit_enabled` is on,
+`resolve_grid_charge_limit()` (`utils/charge_power_limit.py`) lowers
+`battery_max_grid_charge_power_w` to the power learned for the present
+battery temperature:
+
+```text
+P_grid = min(P_setting, P_learned(T_now))   if P_learned < P_plan
+P_grid = P_setting                          otherwise
+P_plan = min(P_max_charge, P_setting)
+```
+
+`P_setting` is the grid charge maximum power above (`None` or zero is no
+limit), `P_max_charge` the planning maximum charging power and `T_now` the
+live battery temperature. The rest of this section then applies unchanged:
+the planner sees one more ceiling on `ec[t]`, no new row or column.
+
+`P_learned(T)` comes from `utils/charge_rate_learner.py`. Each
+`batteries_charge_grid` slot HSEM ran, in `auto` mode and not read-only, gives
+one sample: the battery charge power averaged over the observed part of the
+slot (trapezoid rule, ramp included), filed under the temperature at the start
+of the slot. Bands are `< 0`, `0–5`, `5–10`, `10–15`, `15–20`, `20–25` and
+`≥ 25` °C. `P_learned` is the median of the band's newest 10 samples, once it
+has at least 3 from the last 60 days. A slot is not a sample when:
+
+- a command was below `P_plan · 0.95` and the slot averaged at least 80 % of
+  the lowest command (top-up scaling or the phase limiter set the power),
+- the SoC came within 5 % of the lower of the grid charge cutoff and the
+  end-of-charge SoC (BMS taper),
+- the label changed, a reading was missing, a gap between readings exceeded
+  the cycle gap limit, less than half the slot was observed, or the average
+  was below 100 W.
+
+`T_now` is used for every slot of the horizon. The plan is re-solved every
+cycle, so a battery that cools before a night charge lowers the limit when it
+gets there.
+
 #### Invariants for tests
 
 - With a limit below the maximum charging power, no slot without PV surplus
@@ -2949,6 +2989,8 @@ A value of zero is treated as no limit, not as "no grid charging".
 - A slot with PV surplus charges at most its PV funded charge plus `G`.
 - `None`, a non-finite value, zero, a negative value, or a limit at or above
   the maximum charging power leaves every bound at `max_charge_per_slot`.
+- A learned power is only used while the option is on and the band has
+  enough samples, and never raises the limit: `P_grid ≤ P_plan`.
 
 ### Grid import power limit (main fuse / tariff protection)
 

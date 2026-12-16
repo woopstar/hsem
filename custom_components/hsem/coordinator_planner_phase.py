@@ -130,6 +130,7 @@ class CoordinatorPlannerPhaseMixin(CoordinatorDynamicFloorMixin):
                 ev_session_kw=ev_session_kw if ev_session_kw else None,
                 dynamic_discharge_floor_pct=None,
                 capacity_learner=getattr(self, "_capacity_learner", CapacityLearner()),
+                charge_rate_learner=getattr(self, "_charge_rate_learner", None),
                 live_power_estimate=live_power_estimate,
                 ev_held_slot_start=self._ev_held_slot_start,
                 ev_held_power_w=self._ev_held_power_w,

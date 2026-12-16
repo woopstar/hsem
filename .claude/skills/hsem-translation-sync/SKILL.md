@@ -138,6 +138,15 @@ requires a code change (removing the `name` property override in favor of
 separate change outside this skill's scope — flag it, don't silently attempt
 it as part of a translation-only PR.
 
+## Editing the files
+
+- Insert keys **as text**, line by line, next to an existing sibling key. Never load
+  and rewrite a translation file with `json.load`/`json.dump`: the key order and
+  formatting do not survive, and the diff covers the whole file.
+- Repair issues live under the top-level `issues` key: `issues.<key>.title`, plus
+  `issues.<key>.description` for a plain issue or
+  `issues.<key>.fix_flow.step.confirm.{title,description}` for a fixable one.
+
 ## Anti-Patterns to Avoid
 
 - ❌ Adding a new config/options flow field in English only

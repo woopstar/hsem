@@ -541,6 +541,7 @@ The history files, by their key under `history`:
 | `hsem_energy_history.json`      | Daily energy for the monthly KPIs (version 2)     |
 | `hsem_price_history.json`       | Recorded prices for the price profile (version 2) |
 | `hsem_what_if_history.json`     | Recorded days for `hsem.what_if` (version 2)      |
+| `hsem_charge_rate.json`         | Grid charge power per battery temperature (#1513) |
 
 A file is `null` when it does not exist yet.
 

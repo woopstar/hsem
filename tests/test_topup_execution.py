@@ -10,7 +10,7 @@ Covers:
 - ``topup_charge_power_w`` — slot-average rate, floor, rated restore
 - ``async_apply_battery_settings`` — the charging-power write and its gates
 - ``apply_executable_discharge_minimum`` — the live-slot discharge rule
-- ``_resolve_max_charge_power_w`` — the planner plans against the entity's
+- ``planning_max_charge_power_w`` — the planner plans against the entity's
   ``max`` attribute while the scaling owns the commanded value
 - ``current_slot_held`` on the working-mode sensor
 - The config option's validation and default
@@ -24,10 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.hsem.coordinator_builder import (
-    _resolve_max_charge_power_w,
-    build_planner_input,
-)
+from custom_components.hsem.coordinator_builder import build_planner_input
 from custom_components.hsem.coordinator_data import CoordinatorData
 from custom_components.hsem.custom_sensors.applier import async_apply_battery_settings
 from custom_components.hsem.custom_sensors.applier_charge_power import (
@@ -48,6 +45,9 @@ from custom_components.hsem.planner.executable_minimum import (
     apply_executable_discharge_minimum,
     deliverable_discharge_kwh,
     executable_discharge_minimum_kwh,
+)
+from custom_components.hsem.utils.charge_power_limit import (
+    planning_max_charge_power_w,
 )
 from custom_components.hsem.utils.degraded_mode import DegradedMode
 from custom_components.hsem.utils.inverter_verify import ApplyResult, ApplyStatus
@@ -510,11 +510,11 @@ class TestResolveMaxChargePowerW:
 
     def test_scaling_on_plans_against_the_entity_maximum(self) -> None:
         live = _live(commanded_charge_w=1136.0, limit_w=5000.0)
-        assert _resolve_max_charge_power_w(_cfg(), live) == pytest.approx(5000.0)
+        assert planning_max_charge_power_w(_cfg(), live) == pytest.approx(5000.0)
 
     def test_scaling_off_honours_the_commanded_value(self) -> None:
         live = _live(commanded_charge_w=3000.0, limit_w=5000.0)
-        assert _resolve_max_charge_power_w(_cfg(topup_pct=0.0), live) == pytest.approx(
+        assert planning_max_charge_power_w(_cfg(topup_pct=0.0), live) == pytest.approx(
             3000.0
         )
 
@@ -523,11 +523,11 @@ class TestResolveMaxChargePowerW:
         self, limit_w: float | None
     ) -> None:
         live = _live(commanded_charge_w=3000.0, limit_w=limit_w)
-        assert _resolve_max_charge_power_w(_cfg(), live) == pytest.approx(3000.0)
+        assert planning_max_charge_power_w(_cfg(), live) == pytest.approx(3000.0)
 
     def test_nothing_known_defaults_to_5000(self) -> None:
         live = _live(commanded_charge_w=None, limit_w=None)
-        assert _resolve_max_charge_power_w(_cfg(), live) == pytest.approx(5000.0)
+        assert planning_max_charge_power_w(_cfg(), live) == pytest.approx(5000.0)
 
     def test_planner_input_carries_the_entity_maximum(self) -> None:
         live = _live(commanded_charge_w=1136.0, limit_w=5000.0)

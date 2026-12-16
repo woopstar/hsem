@@ -29,6 +29,11 @@ from custom_components.hsem.models.sensor_config import SensorConfig
 from custom_components.hsem.models.solcast_slot import SolcastSlot
 from custom_components.hsem.planner.terminal_tail import TERMINAL_TAIL_WEIGHT
 from custom_components.hsem.utils.capacity_learner import CapacityLearner
+from custom_components.hsem.utils.charge_power_limit import (
+    planning_max_charge_power_w,
+    resolve_grid_charge_limit,
+)
+from custom_components.hsem.utils.charge_rate_learner import ChargeRateLearner
 from custom_components.hsem.utils.conversion import convert_to_float, convert_to_int
 from custom_components.hsem.utils.datetime_utils import (
     now as hsem_now,
@@ -47,30 +52,6 @@ from custom_components.hsem.utils.planning_efficiency import (
     resolve_planning_efficiency,
 )
 from custom_components.hsem.utils.soc_bounds import finite_or
-
-
-def _resolve_max_charge_power_w(cfg: SensorConfig, live: LiveState) -> float:
-    """Return the charging power the planner may schedule, in watts.
-
-    While the top-up charge power scaling is on (issue #1364) HSEM owns the
-    commanded ``maximum_charging_power`` and writes slot-sized values to it,
-    so the planner must plan against the entity's ``max`` attribute — the
-    hardware capability — or a scaled write would become the next cycle's
-    ceiling (the discharge-side lesson of issue #592).  With the scaling off
-    the commanded value is the user's setting and is honoured as before.
-
-    Args:
-        cfg: Current sensor configuration.
-        live: Live state snapshot.
-
-    Returns:
-        The planning limit in watts, defaulting to 5000 when nothing is known.
-    """
-    if float(cfg.batteries_topup_min_power_pct or 0.0) > 0.0:
-        limit = convert_to_float(live.huawei_batteries_max_charge_power_limit_w)
-        if limit is not None and limit > 0.0:
-            return limit
-    return convert_to_float(live.huawei_batteries_max_charge_power_w) or 5000.0
 
 
 def _resolve_max_discharge_power_w(live: LiveState) -> float | None:
@@ -249,6 +230,7 @@ def build_planner_input(
     efficiency_learner: EfficiencyLearner | None = None,
     energy_tracker: EnergyTracker | None = None,
     direct_load_forecast: bool = False,
+    charge_rate_learner: ChargeRateLearner | None = None,
 ) -> PlannerInput:
     """Assemble a :class:`PlannerInput` from the coordinator's current pipeline state.
 
@@ -277,6 +259,8 @@ def build_planner_input(
             goes before the learner's battery-side one.
         direct_load_forecast: The slots' load is the ML forecast, which the
             planner uses per slot, not the window blend (issues #1485, #1490).
+        charge_rate_learner: Grid charge power per battery temperature,
+            which can lower the grid charge limit (issue #1513).
 
     Returns:
         A fully populated :class:`PlannerInput` ready for the planner engine.
@@ -425,8 +409,10 @@ def build_planner_input(
         battery_grid_charge_cutoff_soc_pct=(
             live.huawei_batteries_grid_charge_cutoff_soc_pct
         ),
-        battery_max_charge_power_w=_resolve_max_charge_power_w(cfg, live),
-        battery_max_grid_charge_power_w=live.huawei_batteries_grid_charge_setting_w,
+        battery_max_charge_power_w=planning_max_charge_power_w(cfg, live),
+        battery_max_grid_charge_power_w=resolve_grid_charge_limit(
+            cfg, live, charge_rate_learner, now
+        ).limit_w,
         battery_max_discharge_power_w=_resolve_max_discharge_power_w(live),
         battery_charge_efficiency_pct=efficiency.charge_pct,
         battery_discharge_efficiency_pct=efficiency.discharge_pct,

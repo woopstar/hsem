@@ -28,6 +28,9 @@ DEFAULT_CONFIG_VALUES = {
     # Plan with the measured round-trip efficiency when it can be trusted
     # (issue #1431).  Off: the planner keeps the two configured values.
     "hsem_batteries_learned_efficiency_enabled": False,
+    # Lower the planned grid charge power to what the battery took at its
+    # present temperature (issue #1513).  Off: plan at the inverter limits.
+    "hsem_batteries_cold_charge_limit_enabled": False,
     "hsem_batteries_enable_excess_export": False,
     "hsem_batteries_excess_export_discharge_buffer": 10,
     "hsem_batteries_forecast_reserve_pct": 0.0,
@@ -146,6 +149,7 @@ DEFAULT_CONFIG_VALUES = {
     "hsem_huawei_solar_batteries_grid_charge_cutoff_soc": "number.batteries_grid_charge_cutoff_soc",
     "hsem_huawei_solar_batteries_charge_discharge_power": vol.UNDEFINED,
     "hsem_huawei_solar_batteries_grid_charge_maximum_power": vol.UNDEFINED,
+    "hsem_huawei_solar_batteries_temperature": vol.UNDEFINED,
     "hsem_huawei_solar_batteries_maximum_charging_power": "number.batteries_maximum_charging_power",
     "hsem_huawei_solar_batteries_maximum_discharging_power": "number.batteries_maximum_discharging_power",
     # Inputs of the derived House Load Power sensor (issue #1310): the sum of

@@ -405,6 +405,10 @@ class TestClassifyEntityDevice:
                 HSEMDevice.BATTERY_ENERGY,
             ),
             (
+                f"{DOMAIN}_{_ENTRY_ID}_battery_charge_rate_sensor",
+                HSEMDevice.BATTERY_ENERGY,
+            ),
+            (
                 f"{DOMAIN}_{_ENTRY_ID}_net_consumption_sensor",
                 HSEMDevice.BATTERY_ENERGY,
             ),

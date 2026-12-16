@@ -65,6 +65,10 @@ Before opening a PR:
 
 ## Anti-Patterns to Avoid
 
+- ❌ Making a second exact-string edit to a doc after `./scripts/quality.sh lint`
+  without re-reading it: prettier re-pads markdown tables, so the old text no longer
+  matches
+
 - ❌ Updating the planner code but not `docs/planner-spec.md`
 - ❌ Adding a new config field but not `docs/config-flow-reference.md`
 - ❌ Changing a feature but leaving old behavior in `README.md`

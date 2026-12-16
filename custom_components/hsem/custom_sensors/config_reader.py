@@ -200,6 +200,9 @@ def build_sensor_config(
             config_entry, "hsem_huawei_solar_batteries_charge_discharge_power"
         )
     )
+    cfg.huawei_solar_batteries_temperature = optional_entity_id(
+        get_config_value(config_entry, "hsem_huawei_solar_batteries_temperature")
+    )
     cfg.huawei_solar_device_id_tou_controller = _normalize_optional_device_id(
         get_config_value(config_entry, "hsem_huawei_solar_device_id_tou_controller")
     )
@@ -403,6 +406,9 @@ def build_sensor_config(
     )
     cfg.batteries_learned_efficiency_enabled = convert_to_boolean(
         get_config_value(config_entry, "hsem_batteries_learned_efficiency_enabled")
+    )
+    cfg.batteries_cold_charge_limit_enabled = convert_to_boolean(
+        get_config_value(config_entry, "hsem_batteries_cold_charge_limit_enabled")
     )
     cfg.batteries_purchase_price = (
         convert_to_float(

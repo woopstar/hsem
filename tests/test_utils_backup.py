@@ -463,11 +463,12 @@ NEW_IN_SCHEMA_2 = (
     "hsem_energy_history.json",
     "hsem_price_history.json",
     "hsem_what_if_history.json",
+    "hsem_charge_rate.json",
 )
 
 
 def test_backup_list_holds_the_stores_added_in_schema_version_2() -> None:
-    """The four newer stores follow the five of schema version 1."""
+    """The newer stores follow the five of schema version 1."""
     assert BACKUP_SCHEMA_VERSION == 2
     assert HISTORY_FILES[5:] == NEW_IN_SCHEMA_2
 

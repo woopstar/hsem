@@ -104,4 +104,5 @@ def test_known_persistable_trackers_are_registered() -> None:
         "_price_history_tracker",
         "_efficiency_learner",
         "_what_if_history",
+        "_charge_rate_learner",
     }

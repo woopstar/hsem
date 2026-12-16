@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from custom_components.hsem.coordinator_charge_rate import async_track_charge_rate
 from custom_components.hsem.coordinator_energy import async_track_energy
 from custom_components.hsem.coordinator_persistence import persist_all_trackers
 from custom_components.hsem.coordinator_state import CoordinatorSharedState
@@ -110,6 +111,11 @@ async def async_accumulate_meter_trackers(
 
     # Energy tracker accumulation (issue #1435).  Guards and persists itself.
     await async_track_energy(coordinator, now, live, cfg)
+
+    # Grid charge power per battery temperature (issue #1513).  Needs the
+    # live slot's label, so it runs after the planner phase.  Guards and
+    # persists itself.
+    await async_track_charge_rate(coordinator, now, live, cfg)
 
     # Persist financial and savings tracker state (issues #599, #604, #890)
     # through the shared registry -- see coordinator_persistence.py.

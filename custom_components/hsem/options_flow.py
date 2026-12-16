@@ -212,7 +212,7 @@ class HSEMOptionsFlow(config_entries.OptionsFlow):
                 )
                 return await self.async_step_battery_economics()
 
-        data_schema = await get_huawei_solar_step_schema(self._config_entry)
+        data_schema = await get_huawei_solar_step_schema(self._config_entry, self.hass)
 
         return self.async_show_form(
             step_id="huawei_solar",
