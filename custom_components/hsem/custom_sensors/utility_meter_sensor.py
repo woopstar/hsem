@@ -10,6 +10,10 @@ import inspect
 from typing import Any, override
 
 from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
+from homeassistant.components.utility_meter.const import (
+    DATA_TARIFF_SENSORS,
+    DATA_UTILITY,
+)
 from homeassistant.components.utility_meter.sensor import UtilityMeterSensor
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy
@@ -66,6 +70,40 @@ class HSEMUtilityMeterSensor(UtilityMeterSensor, HSEMEntity):
     @override
     def unique_id(self) -> str | None:
         return self._attr_unique_id
+
+    @property
+    @override
+    def native_unit_of_measurement(self) -> str:
+        """Return the native unit, falling back to kWh before the source reports.
+
+        ``UtilityMeterSensor`` starts with no native unit and only learns it
+        from the first valid source reading. A value can exist before that: a
+        restored state saved without a unit, or a scheduled reset that sets
+        the meter to 0. HA then converts ``None`` to the kWh display unit
+        below and raises ``None is not a recognized energy unit`` while adding
+        the entity (#1515). The source is always HSEM's kWh integral sensor,
+        so kWh is the correct unit until the source says otherwise.
+        """
+        return self._attr_native_unit_of_measurement or UnitOfEnergy.KILO_WATT_HOUR
+
+    @override
+    async def async_will_remove_from_hass(self) -> None:
+        """Drop this meter from HA's utility-meter book-keeping on removal.
+
+        HSEM registers every meter in ``hass.data[DATA_UTILITY]`` so the
+        first source reading can initialise it. A reload creates new meter
+        instances; without this cleanup the removed ones stay in that list
+        and the first reading calls ``start()`` on an entity that no longer
+        has ``hass`` (#1515).
+        """
+        await super().async_will_remove_from_hass()
+        utility_data = self.hass.data.get(DATA_UTILITY) or {}
+        meter_info = utility_data.get(self._parent_meter)
+        if meter_info is None:
+            return
+        tariff_sensors = meter_info.get(DATA_TARIFF_SENSORS, [])
+        if self in tariff_sensors:
+            tariff_sensors.remove(self)
 
     @property  # type: ignore[misc]  # HA stub declares unit_of_measurement as @final
     @override
