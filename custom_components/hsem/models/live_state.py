@@ -18,6 +18,7 @@ from custom_components.hsem.utils.degraded_mode import (
     DegradedMode,
     classify_degraded_mode,
 )
+from custom_components.hsem.utils.misc import combined_discharge_limit_w
 
 if TYPE_CHECKING:
     from custom_components.hsem.utils.phase_power import PhaseReading
@@ -119,6 +120,12 @@ class LiveState:
             power in Watts (the number entity's state).
         huawei_batteries_max_discharge_power_limit_w: Highest discharging power
             the number entity accepts, in Watts (its ``max`` attribute).
+        huawei_batteries_2_max_discharge_power_w: Commanded maximum discharging
+            power of the second stack's number entity (issue #1521).
+        huawei_batteries_2_max_discharge_power_limit_w: ``max`` attribute of
+            the second stack's discharging-power number entity.
+        huawei_batteries_2_max_discharge_power_configured: Whether a second
+            stack's discharging-power number entity is configured.
         huawei_batteries_grid_charge_max_power_w: Live grid-charge maximum-power
             ceiling in Watts (issue #831), or ``None`` if unconfigured.
         huawei_batteries_grid_charge_setting_w: The user's grid-charge
@@ -203,6 +210,10 @@ class LiveState:
     #: (issue #1291), or ``None`` when unavailable.  A capability, unlike the
     #: state above, which is the value HSEM last commanded.
     huawei_batteries_max_discharge_power_limit_w: float | None = None
+    #: The second stack's discharging-power number entity (issue #1521).
+    huawei_batteries_2_max_discharge_power_w: float | None = None
+    huawei_batteries_2_max_discharge_power_limit_w: float | None = None
+    huawei_batteries_2_max_discharge_power_configured: bool = False
     #: Live Huawei grid-charge maximum-power ceiling in Watts (issue #831),
     #: or ``None`` when unconfigured/unavailable.
     huawei_batteries_grid_charge_max_power_w: float | None = None
@@ -260,6 +271,19 @@ class LiveState:
     ev_second_planned_load_current_soc_pct: float | None = None
     ev_second_planned_load_target_soc_pct: float = 80.0
     ev_second_planned_load_deadline: Any = None  # datetime | None
+
+    @property
+    def huawei_batteries_max_discharge_power_total_limit_w(self) -> float | None:
+        """Return the highest total discharging power the entities accept.
+
+        The first entity's ``max`` without a second entity; with one, the sum
+        of both maxima, or ``None`` when either is unknown (issue #1521).
+        """
+        return combined_discharge_limit_w(
+            self.huawei_batteries_max_discharge_power_limit_w,
+            self.huawei_batteries_2_max_discharge_power_limit_w,
+            second_configured=self.huawei_batteries_2_max_discharge_power_configured,
+        )
 
     @property
     def is_forced_mode(self) -> bool:

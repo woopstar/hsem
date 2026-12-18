@@ -59,6 +59,38 @@ def read_max_discharge_power(
     state.huawei_batteries_max_discharge_power_limit_w = entity_attribute_float(
         sensor, entity_id, "max"
     )
+    _read_second_max_discharge_power(sensor, cfg, state)
+
+
+def _read_second_max_discharge_power(
+    sensor: Any,  # NOSONAR -- HA internal type; circular import risk
+    cfg: SensorConfig,
+    state: LiveState,
+) -> None:
+    """Read the second stack's discharging-power entity (issue #1521).
+
+    The entity is optional, so an unconfigured or unreadable one is ``None``
+    and never a missing entity.  The combined ``max`` of both entities bounds
+    the battery's total discharge power
+    (``LiveState.huawei_batteries_max_discharge_power_total_limit_w``).
+
+    Args:
+        sensor: The working-mode sensor, used for ``hass`` access.
+        cfg: Current sensor configuration.
+        state: Live state to fill.
+    """
+    entity_id = cfg.huawei_solar_batteries_maximum_discharging_power_2
+    if entity_id:
+        try:
+            state.huawei_batteries_2_max_discharge_power_w = convert_to_float(
+                ha_get_entity_state_and_convert(sensor, entity_id, "float", 0)
+            )
+        except HomeAssistantError, ValueError, TypeError, AttributeError:
+            state.huawei_batteries_2_max_discharge_power_w = None
+        state.huawei_batteries_2_max_discharge_power_limit_w = entity_attribute_float(
+            sensor, entity_id, "max"
+        )
+    state.huawei_batteries_2_max_discharge_power_configured = bool(entity_id)
 
 
 def read_max_charge_power_limit(

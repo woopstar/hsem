@@ -78,6 +78,9 @@ class SensorConfig:
         huawei_solar_batteries_grid_charge_cutoff_soc: Entity ID for grid charge cutoff SoC.
         huawei_solar_batteries_maximum_charging_power: Entity ID for max charge power.
         huawei_solar_batteries_maximum_discharging_power: Entity ID for max discharge power.
+        huawei_solar_batteries_maximum_discharging_power_2: Entity ID for the
+            second stack's max discharge power, on a second inverter (issue
+            #1521).  HSEM splits the discharge limit over both entities.
         huawei_solar_batteries_grid_charge_maximum_power: Entity ID for the grid-charge
             maximum-power number, written by the live phase-aware charging limiter.
         huawei_solar_batteries_charge_discharge_power: Entity ID for the signed
@@ -199,6 +202,7 @@ class SensorConfig:
     huawei_solar_batteries_grid_charge_cutoff_soc: str | None = None
     huawei_solar_batteries_maximum_charging_power: str | None = None
     huawei_solar_batteries_maximum_discharging_power: str | None = None
+    huawei_solar_batteries_maximum_discharging_power_2: str | None = None
     #: Entity ID for the Huawei grid-charge maximum-power number (issue #831).
     #: Written by the live phase-aware charging limiter to cap grid-funded
     #: charge power below the fuse limit; ``None`` disables the write path.

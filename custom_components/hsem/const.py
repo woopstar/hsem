@@ -152,6 +152,8 @@ DEFAULT_CONFIG_VALUES = {
     "hsem_huawei_solar_batteries_temperature": vol.UNDEFINED,
     "hsem_huawei_solar_batteries_maximum_charging_power": "number.batteries_maximum_charging_power",
     "hsem_huawei_solar_batteries_maximum_discharging_power": "number.batteries_maximum_discharging_power",
+    # Second stack on a second inverter (issue #1521); optional.
+    "hsem_huawei_solar_batteries_maximum_discharging_power_2": vol.UNDEFINED,
     # Inputs of the derived House Load Power sensor (issue #1310): the sum of
     # the inverters' active power minus the power meter's active power.
     "hsem_huawei_solar_inverter_active_power": vol.UNDEFINED,

@@ -335,20 +335,21 @@ attributes are exposed. These reference the raw HA entity IDs for troubleshootin
 
 ### Huawei battery attributes
 
-| Attribute                                                             | Type        | Description                  |
-| --------------------------------------------------------------------- | ----------- | ---------------------------- |
-| `huawei_solar_batteries_charging_cutoff_capacity_state`               | float (%)   | Inverter charging cutoff SoC |
-| `huawei_solar_batteries_grid_charge_cutoff_soc_state`                 | float (%)   | Grid charge cutoff SoC       |
-| `huawei_solar_batteries_maximum_charging_power_state`                 | float (W)   | Maximum charge power         |
-| `huawei_solar_batteries_maximum_discharging_power_state`              | float (W)   | Maximum discharge power      |
-| `huawei_solar_batteries_rated_capacity_max_state`                     | float (Wh)  | Rated battery capacity       |
-| `huawei_solar_batteries_rated_capacity_min_state`                     | float (kWh) | Discharge floor capacity     |
-| `huawei_solar_batteries_state_of_capacity_state`                      | float (%)   | Battery SoC                  |
-| `huawei_solar_batteries_tou_charging_and_discharging_periods_periods` | list        | Parsed TOU periods           |
-| `huawei_solar_batteries_tou_charging_and_discharging_periods_state`   | string      | Raw TOU entity state         |
-| `huawei_solar_batteries_working_mode_state`                           | string      | Inverter working mode        |
-| `huawei_solar_inverter_active_power_control_state_state`              | string      | APC mode                     |
-| `huawei_solar_batteries_excess_pv_energy_use_in_tou_state`            | string      | Excess PV in TOU setting     |
+| Attribute                                                             | Type        | Description                                  |
+| --------------------------------------------------------------------- | ----------- | -------------------------------------------- |
+| `huawei_solar_batteries_charging_cutoff_capacity_state`               | float (%)   | Inverter charging cutoff SoC                 |
+| `huawei_solar_batteries_grid_charge_cutoff_soc_state`                 | float (%)   | Grid charge cutoff SoC                       |
+| `huawei_solar_batteries_maximum_charging_power_state`                 | float (W)   | Maximum charge power                         |
+| `huawei_solar_batteries_maximum_discharging_power_state`              | float (W)   | Maximum discharge power                      |
+| `huawei_solar_batteries_maximum_discharging_power_2_state`            | float (W)   | Second stack's discharge power (issue #1521) |
+| `huawei_solar_batteries_rated_capacity_max_state`                     | float (Wh)  | Rated battery capacity                       |
+| `huawei_solar_batteries_rated_capacity_min_state`                     | float (kWh) | Discharge floor capacity                     |
+| `huawei_solar_batteries_state_of_capacity_state`                      | float (%)   | Battery SoC                                  |
+| `huawei_solar_batteries_tou_charging_and_discharging_periods_periods` | list        | Parsed TOU periods                           |
+| `huawei_solar_batteries_tou_charging_and_discharging_periods_state`   | string      | Raw TOU entity state                         |
+| `huawei_solar_batteries_working_mode_state`                           | string      | Inverter working mode                        |
+| `huawei_solar_inverter_active_power_control_state_state`              | string      | APC mode                                     |
+| `huawei_solar_batteries_excess_pv_energy_use_in_tou_state`            | string      | Excess PV in TOU setting                     |
 
 ---
 

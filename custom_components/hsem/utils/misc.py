@@ -182,6 +182,12 @@ def get_max_discharge_power(usable_capacity: int) -> int:
     30000 Wh (2× 15 kWh) maps to 10 kW.  20000 Wh is ambiguous (15+5 vs
     10+10) and uses the safe 15+5 value of 7500 W.
 
+    The S1 two-stack totals follow the same sum rule: 2× 14 kWh maps to
+    14 kW and 2× 21 kWh to 21 kW.  Two 20.7 kWh stacks behind an EMMA
+    report 41400 Wh and fell back to 2500 W before these entries existed
+    (issue #1521).  A two-stack total is only reachable through both
+    stacks' discharge limits; see :func:`split_discharge_cap_w`.
+
     The lookup picks the nearest table entry and accepts it when the
     reported capacity is within ``MAX_DISCHARGE_POWER_CAPACITY_TOLERANCE``
     of that entry.  Huawei reports the real module capacity rather than
@@ -207,10 +213,13 @@ def get_max_discharge_power(usable_capacity: int) -> int:
         20000: 7500,
         25000: 10000,
         30000: 10000,
-        # New batteries (S1)
+        # New batteries (S1) — single stack
         7000: 3500,
         14000: 7000,
         21000: 10500,
+        # New batteries (S1) — two stacks (issue #1521)
+        28000: 14000,
+        42000: 21000,
     }
     if usable_capacity in mapping:
         return mapping[usable_capacity]
@@ -251,10 +260,15 @@ def resolve_max_discharge_power(
     limited to 4400 W). A write above that ``max`` is rejected by Home
     Assistant, so the applier and the planner input both use this value.
 
+    With two discharging-power entities (two stacks on two inverters, issue
+    #1521) ``entity_max_w`` is their combined maximum, from
+    :func:`combined_discharge_limit_w`.
+
     Args:
         rated_capacity_wh: Rated battery capacity in watt-hours.
-        entity_max_w: The number entity's ``max`` attribute in watts, or
-            ``None`` when it is unavailable.
+        entity_max_w: The number entity's ``max`` attribute in watts (the sum
+            over both entities when a second is configured), or ``None`` when
+            it is unavailable.
 
     Returns:
         The lower of the capacity-table value and ``entity_max_w``, in watts.
@@ -262,9 +276,83 @@ def resolve_max_discharge_power(
         or not positive.
     """
     table_w = get_max_discharge_power(rated_capacity_wh)
-    if entity_max_w is None or not math.isfinite(entity_max_w) or entity_max_w <= 0:
+    limit_w = _positive_limit(entity_max_w)
+    if limit_w is None:
         return table_w
-    return min(table_w, int(entity_max_w))
+    return min(table_w, int(limit_w))
+
+
+def _positive_limit(value: float | None) -> float | None:
+    """Return ``value`` when it is a finite, positive power limit, else ``None``."""
+    if value is None or not math.isfinite(value) or value <= 0:
+        return None
+    return float(value)
+
+
+def combined_discharge_limit_w(
+    limit_w: float | None,
+    second_limit_w: float | None,
+    *,
+    second_configured: bool,
+) -> float | None:
+    """Return the highest total discharge power the number entities accept.
+
+    Each Huawei inverter's ``maximum_discharging_power`` entity limits only
+    its own battery stack.  With two stacks the battery as a whole can
+    discharge at the sum of both maxima, so bounding the planner by the first
+    entity alone would halve it (issue #1521).
+
+    Args:
+        limit_w: ``max`` attribute of the first entity in watts, or ``None``.
+        second_limit_w: ``max`` attribute of the second entity, or ``None``.
+        second_configured: Whether a second entity is configured.
+
+    Returns:
+        ``limit_w`` without a second entity.  With one, the sum of both maxima,
+        or ``None`` when either is unknown, so the caller falls back to the
+        capacity table alone, as it does for a single unknown maximum.
+    """
+    if not second_configured:
+        return limit_w
+    first = _positive_limit(limit_w)
+    second = _positive_limit(second_limit_w)
+    if first is None or second is None:
+        return None
+    return first + second
+
+
+def split_discharge_cap_w(
+    cap_w: int, limit_w: float | None, second_limit_w: float | None
+) -> tuple[int, int]:
+    """Split a total discharge cap over two stacks' number entities.
+
+    Each share is proportional to its entity's ``max`` attribute, so a full
+    cap writes each entity's own maximum and a 0 W cap stops both stacks.
+    Without both maxima the cap is split evenly.  Each share is clamped to
+    its entity's known maximum, and the two never add up to more than
+    ``cap_w`` (issue #1521).
+
+    Args:
+        cap_w: Total discharge cap for the battery in watts.
+        limit_w: ``max`` attribute of the first entity in watts, or ``None``.
+        second_limit_w: ``max`` attribute of the second entity, or ``None``.
+
+    Returns:
+        ``(first_w, second_w)``.
+    """
+    total_w = max(int(cap_w), 0)
+    first_max = _positive_limit(limit_w)
+    second_max = _positive_limit(second_limit_w)
+    if first_max is not None and second_max is not None:
+        first_w = math.floor(total_w * first_max / (first_max + second_max))
+    else:
+        first_w = total_w // 2
+    if first_max is not None:
+        first_w = min(first_w, int(first_max))
+    second_w = total_w - first_w
+    if second_max is not None:
+        second_w = min(second_w, int(second_max))
+    return first_w, second_w
 
 
 def resolve_cycle_cost(
