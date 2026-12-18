@@ -31,6 +31,7 @@ to Home Assistant.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from custom_components.hsem.const import (
@@ -58,6 +59,12 @@ from custom_components.hsem.custom_sensors.applier_caps import (  # noqa: F401
 from custom_components.hsem.custom_sensors.applier_charge_power import (
     async_apply_topup_charge_power,
     async_stop_stale_forcible_charge,
+)
+from custom_components.hsem.custom_sensors.applier_discharge_cap import (
+    cap_matches,
+    discharge_cap_targets,
+    log_discharge_cap,
+    warn_second_stack_unmanaged,
 )
 from custom_components.hsem.custom_sensors.applier_forcible_discharge import (  # noqa: F401
     _async_apply_forcible_discharge,
@@ -178,7 +185,7 @@ async def async_apply_battery_settings(
     _rated_capacity = convert_to_int(live.huawei_batteries_rated_capacity_wh)
     max_discharge_power = resolve_max_discharge_power(
         _rated_capacity if _rated_capacity is not None else 0,
-        live.huawei_batteries_max_discharge_power_limit_w,
+        live.huawei_batteries_max_discharge_power_total_limit_w,
     )
 
     recommendation = rec.recommendation
@@ -345,50 +352,46 @@ async def async_apply_battery_settings(
         cap_w=cap_w,
     )
 
-    if live.huawei_batteries_max_discharge_power_w != cap_w:
-        discharge_entity = cfg.huawei_solar_batteries_maximum_discharging_power
-        log_latched_warning(
-            sensor,
-            "max_discharge_power",
-            discharge_entity is None and cap_reason is None,
-            "Max discharge power entity not configured; skipping write",
-        )
-        if discharge_entity is None:
-            # Uncapped default path (no hold/EV/solar-charge-only condition):
-            # matches the historical "rated max unless EV charging" write,
-            # which required the entity to be configured to proceed at all.
-            # A hold/cap condition with no configured entity has nothing to
-            # enforce the cap with — skip the write without aborting the
-            # rest of this cycle's battery settings.
+    # One entity per battery stack; a second stack gets its share (issue
+    # #1521).  Every entity is written even after a failed write, so a
+    # lowered cap still reaches the stacks whose write works.
+    warn_second_stack_unmanaged(sensor, cfg)
+    discharge_failed = False
+    written: list[str] = []
+    for index, (entity_id, desired_w, commanded_w) in enumerate(
+        discharge_cap_targets(cfg, live, cap_w)
+    ):
+        if cap_matches(commanded_w, desired_w):
+            continue
+        if index == 0:
+            log_latched_warning(
+                sensor,
+                "max_discharge_power",
+                entity_id is None and cap_reason is None,
+                "Max discharge power entity not configured; skipping write",
+            )
+        if entity_id is None:
+            # Uncapped default path: the historical "rated max unless EV
+            # charging" write required the entity to proceed at all.  A cap
+            # with no entity to enforce it skips only this write.
             if cap_reason is None:
                 return summary
-        else:
-            _de: str = discharge_entity  # narrowed for closure
-            result = await async_write_and_verify(
-                entity_id=_de,
-                desired=cap_w,
-                writer=lambda: async_set_number_value(sensor, _de, cap_w),
-                reader=lambda: _read_number_state(sensor, _de),
-            )
-            summary.results.append(result)
-            if cap_reason is not None:
-                _LOGGER.debug(
-                    "%s — capped max discharge power to %d W "
-                    "(planned_ev_power=%dW planned_ev2_power=%dW "
-                    "ev_total_load=%.3fkWh live_ev_power=%s live_ev2_power=%s "
-                    "planned_discharge=%.3fkWh)",
-                    cap_reason,
-                    cap_w,
-                    rec.ev_charger_calculated_power,
-                    rec.ev_second_charger_calculated_power,
-                    rec.ev_total_planned_load_kwh,
-                    _fmt_live_power_w(live.ev.power_w),
-                    _fmt_live_power_w(live.ev_second.power_w),
-                    rec.batteries_discharged_kwh,
-                )
-            if result.status == ApplyStatus.FAILED:
-                _log_write_failed("Max discharge power", discharge_entity)
-                return summary
+            continue
+        result = await async_write_and_verify(
+            entity_id=entity_id,
+            desired=desired_w,
+            writer=partial(async_set_number_value, sensor, entity_id, desired_w),
+            reader=partial(_read_number_state, sensor, entity_id),
+        )
+        summary.results.append(result)
+        written.append(f"{entity_id}={desired_w} W")
+        if result.status == ApplyStatus.FAILED:
+            _log_write_failed("Max discharge power", entity_id)
+            discharge_failed = True
+    if cap_reason is not None and written:
+        log_discharge_cap(live, rec, cap_w, cap_reason, written)
+    if discharge_failed:
+        return summary
 
     # Charging power scaled to the live slot's planned energy (issue #1364).
     if not await async_apply_topup_charge_power(sensor, cfg, live, rec, summary):

@@ -65,7 +65,7 @@ class TestReportedCapacityNearATableEntry:
     ) -> None:
         assert get_max_discharge_power(reported_wh) == expected_w
 
-    @pytest.mark.parametrize("reported_wh", [6649, 7351, 12345, 1000, 40000])
+    @pytest.mark.parametrize("reported_wh", [6649, 7351, 12345, 1000, 36000])
     def test_outside_tolerance_still_falls_back(self, reported_wh: int) -> None:
         assert get_max_discharge_power(reported_wh) == 2500
 

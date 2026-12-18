@@ -37,6 +37,11 @@ async def get_huawei_solar_step_schema(
     )
     if battery_temperature is None and hass is not None:
         battery_temperature = find_bms_temperature_entity_id(hass)
+    max_discharging_power_2 = optional_entity_id(
+        get_config_value(
+            config_entry, "hsem_huawei_solar_batteries_maximum_discharging_power_2"
+        )
+    )
     return vol.Schema(
         {
             vol.Required(
@@ -103,6 +108,16 @@ async def get_huawei_solar_step_schema(
                 default=get_config_value(
                     config_entry,
                     "hsem_huawei_solar_batteries_maximum_discharging_power",
+                ),
+            ): selector({"entity": {"domain": "number"}}),
+            # Optional and clearable (suggested value, not default): only a
+            # second battery stack on a second inverter has one (issue #1521).
+            vol.Optional(
+                "hsem_huawei_solar_batteries_maximum_discharging_power_2",
+                description=(
+                    {"suggested_value": max_discharging_power_2}
+                    if max_discharging_power_2
+                    else None
                 ),
             ): selector({"entity": {"domain": "number"}}),
             vol.Optional(
@@ -200,6 +215,7 @@ async def validate_huawei_solar_input(
         optional_fields=[
             "hsem_huawei_solar_inverter_active_power_control",
             "hsem_huawei_solar_batteries_maximum_discharging_power",
+            "hsem_huawei_solar_batteries_maximum_discharging_power_2",
             "hsem_huawei_solar_batteries_grid_charge_maximum_power",
             "hsem_huawei_solar_batteries_charge_discharge_power",
             "hsem_huawei_solar_batteries_temperature",

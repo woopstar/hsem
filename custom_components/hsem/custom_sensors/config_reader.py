@@ -190,6 +190,11 @@ def build_sensor_config(
     cfg.huawei_solar_batteries_maximum_discharging_power = get_config_value(
         config_entry, "hsem_huawei_solar_batteries_maximum_discharging_power"
     )
+    cfg.huawei_solar_batteries_maximum_discharging_power_2 = optional_entity_id(
+        get_config_value(
+            config_entry, "hsem_huawei_solar_batteries_maximum_discharging_power_2"
+        )
+    )
     cfg.huawei_solar_batteries_grid_charge_maximum_power = optional_entity_id(
         get_config_value(
             config_entry, "hsem_huawei_solar_batteries_grid_charge_maximum_power"

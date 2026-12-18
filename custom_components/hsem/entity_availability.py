@@ -90,6 +90,7 @@ class EntityAvailabilityTracker:
 _ALWAYS_READ_FIELDS = (
     "huawei_solar_batteries_charge_discharge_power",
     "huawei_solar_batteries_grid_charge_maximum_power",
+    "huawei_solar_batteries_maximum_discharging_power_2",
     "huawei_solar_batteries_temperature",
     "huawei_solar_inverter_active_power",
     "huawei_solar_inverter_2_active_power",

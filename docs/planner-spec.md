@@ -4051,6 +4051,20 @@ above the entity's `max`, so a higher value could not be commanded and a plan
 built on it could not be executed. Only the attribute bounds the value. The
 entity's state is a commanded cap and never becomes the limit (issue #592).
 
+**Two battery stacks (issue #1521)**: each inverter's
+`maximum_discharging_power` entity limits only its own stack. With a second
+entity configured (`hsem_huawei_solar_batteries_maximum_discharging_power_2`)
+the bound is the sum of both entities' `max`
+(`utils.misc.combined_discharge_limit_w()`), or the table value alone when
+either `max` is unknown. The table holds two-stack S1 totals (28000 Wh →
+14000 W, 42000 Wh → 21000 W), so two 20.7 kWh stacks reporting 41400 Wh plan at
+21000 W instead of the 2500 W fallback. Every cap is split over both entities
+in proportion to their `max` (`utils.misc.split_discharge_cap_w()`), so a 0 W
+cap stops both stacks. Both writes are verified, and the second is attempted
+even when the first fails. Forcible discharge commands each battery device at
+its own share. Without a second entity, the bound and the writes use the first
+entity only, as before.
+
 **Standby threshold (issue #1251)**: a live EV power reading counts as a
 session only above `applier_caps.EV_STANDBY_POWER_W` (50 W). An idle
 charger's electronics draw a few watts; read as a session, that draw kept

@@ -98,7 +98,7 @@ def _resolve_max_discharge_power_w(live: LiveState) -> float | None:
     if rated_wh is not None and rated_wh > 0:
         return float(
             resolve_max_discharge_power(
-                rated_wh, live.huawei_batteries_max_discharge_power_limit_w
+                rated_wh, live.huawei_batteries_max_discharge_power_total_limit_w
             )
         )
     # Degraded fallback: no rated capacity known — use the live read-back.

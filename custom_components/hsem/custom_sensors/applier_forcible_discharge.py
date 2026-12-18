@@ -1,7 +1,8 @@
 """Forcible-discharge write sequence.
 
 Extracted from ``applier.py`` to satisfy the repository's 30 KB /
-1000-line file limit. Pure move: no behaviour change.
+1000-line file limit.  With two battery stacks each device is commanded at
+its own share of the discharge power (issue #1521).
 """
 
 from __future__ import annotations
@@ -24,10 +25,36 @@ from custom_components.hsem.utils.inverter_verify import (
     async_write_and_verify,
 )
 from custom_components.hsem.utils.logger import HSEM_LOGGER as _LOGGER
+from custom_components.hsem.utils.misc import split_discharge_cap_w
 
 # ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
+
+
+def _device_discharge_powers(
+    cfg: SensorConfig,
+    live: LiveState,
+    device_ids: list[str],
+    max_discharge_power: int,
+) -> list[int]:
+    """Return the forcible-discharge power for each battery device.
+
+    ``max_discharge_power`` is the whole battery's.  With two battery devices
+    and a discharging-power entity for each, every device gets its own share,
+    split as the discharge cap is (issue #1521); a device asked for more than
+    its stack's limit would reject the command.  Otherwise each device keeps
+    the full value, as before.
+    """
+    if len(device_ids) == 2 and cfg.huawei_solar_batteries_maximum_discharging_power_2:
+        return list(
+            split_discharge_cap_w(
+                max_discharge_power,
+                live.huawei_batteries_max_discharge_power_limit_w,
+                live.huawei_batteries_2_max_discharge_power_limit_w,
+            )
+        )
+    return [max_discharge_power] * len(device_ids)
 
 
 async def _async_apply_forcible_discharge(
@@ -75,14 +102,17 @@ async def _async_apply_forcible_discharge(
         return 1.0
 
     results: list[ApplyResult] = []
-    for device_id in battery_device_ids:
+    powers = _device_discharge_powers(
+        cfg, live, battery_device_ids, max_discharge_power
+    )
+    for device_id, device_power in zip(battery_device_ids, powers, strict=True):
 
-        async def _write_fc(_dev: str = device_id) -> None:
+        async def _write_fc(_dev: str = device_id, _power: int = device_power) -> None:
             await async_set_forcible_discharge(
                 sensor,
                 _dev,
                 target_soc,
-                max_discharge_power,
+                _power,
             )
 
         result = await async_write_and_verify(
@@ -101,7 +131,7 @@ async def _async_apply_forcible_discharge(
             "SOC at %dW power. Verify result: %s",
             device_id,
             target_soc,
-            max_discharge_power,
+            device_power,
             result.status.value,
         )
         if result.status in {ApplyStatus.FAILED, ApplyStatus.UNVERIFIED}:

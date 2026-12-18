@@ -335,20 +335,21 @@ attributes are exposed. These reference the raw HA entity IDs for troubleshootin
 
 ### Huawei battery attributes
 
-| Attribute                                                             | Type        | Description                  |
-| --------------------------------------------------------------------- | ----------- | ---------------------------- |
-| `huawei_solar_batteries_charging_cutoff_capacity_state`               | float (%)   | Inverter charging cutoff SoC |
-| `huawei_solar_batteries_grid_charge_cutoff_soc_state`                 | float (%)   | Grid charge cutoff SoC       |
-| `huawei_solar_batteries_maximum_charging_power_state`                 | float (W)   | Maximum charge power         |
-| `huawei_solar_batteries_maximum_discharging_power_state`              | float (W)   | Maximum discharge power      |
-| `huawei_solar_batteries_rated_capacity_max_state`                     | float (Wh)  | Rated battery capacity       |
-| `huawei_solar_batteries_rated_capacity_min_state`                     | float (kWh) | Discharge floor capacity     |
-| `huawei_solar_batteries_state_of_capacity_state`                      | float (%)   | Battery SoC                  |
-| `huawei_solar_batteries_tou_charging_and_discharging_periods_periods` | list        | Parsed TOU periods           |
-| `huawei_solar_batteries_tou_charging_and_discharging_periods_state`   | string      | Raw TOU entity state         |
-| `huawei_solar_batteries_working_mode_state`                           | string      | Inverter working mode        |
-| `huawei_solar_inverter_active_power_control_state_state`              | string      | APC mode                     |
-| `huawei_solar_batteries_excess_pv_energy_use_in_tou_state`            | string      | Excess PV in TOU setting     |
+| Attribute                                                             | Type        | Description                                  |
+| --------------------------------------------------------------------- | ----------- | -------------------------------------------- |
+| `huawei_solar_batteries_charging_cutoff_capacity_state`               | float (%)   | Inverter charging cutoff SoC                 |
+| `huawei_solar_batteries_grid_charge_cutoff_soc_state`                 | float (%)   | Grid charge cutoff SoC                       |
+| `huawei_solar_batteries_maximum_charging_power_state`                 | float (W)   | Maximum charge power                         |
+| `huawei_solar_batteries_maximum_discharging_power_state`              | float (W)   | Maximum discharge power                      |
+| `huawei_solar_batteries_maximum_discharging_power_2_state`            | float (W)   | Second stack's discharge power (issue #1521) |
+| `huawei_solar_batteries_rated_capacity_max_state`                     | float (Wh)  | Rated battery capacity                       |
+| `huawei_solar_batteries_rated_capacity_min_state`                     | float (kWh) | Discharge floor capacity                     |
+| `huawei_solar_batteries_state_of_capacity_state`                      | float (%)   | Battery SoC                                  |
+| `huawei_solar_batteries_tou_charging_and_discharging_periods_periods` | list        | Parsed TOU periods                           |
+| `huawei_solar_batteries_tou_charging_and_discharging_periods_state`   | string      | Raw TOU entity state                         |
+| `huawei_solar_batteries_working_mode_state`                           | string      | Inverter working mode                        |
+| `huawei_solar_inverter_active_power_control_state_state`              | string      | APC mode                                     |
+| `huawei_solar_batteries_excess_pv_energy_use_in_tou_state`            | string      | Excess PV in TOU setting                     |
 
 ---
 
@@ -698,8 +699,8 @@ a house using 3 kWh an hour, prices 0.05 at night, 0.10 by day and 0.30 from
 | `17:00` (today)                      |   50 % |         1.17 |              4.61 |                       |                   | ✓          |
 |                                      |   60 % |         1.93 |              5.37 |                 +0.76 |              0.76 | ✓          |
 |                                      |   70 % |         3.73 |              7.17 |                 +1.79 |              1.79 | ✓          |
-|                                      |   80 % |         5.52 |              8.96 |                 +1.79 |              1.79 | ⚠         |
-|                                      |  100 % |         5.52 |              8.96 |                 +0.00 |              0.00 | ⚠         |
+|                                      |   80 % |         5.52 |              8.96 |                 +1.79 |              1.79 | ⚠          |
+|                                      |  100 % |         5.52 |              8.96 |                 +0.00 |              0.00 | ⚠          |
 | `07:00` (`is_target_deadline`: true) |   50 % |         1.17 |              4.61 |                       |                   | ✓          |
 |                                      |   60 % |         1.93 |              5.37 |                 +0.76 |              0.76 | ✓          |
 |                                      |   70 % |         2.71 |              6.16 |                 +0.78 |              0.78 | ✓          |
