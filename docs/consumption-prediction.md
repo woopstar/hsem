@@ -27,6 +27,10 @@ Both modes start from Home Assistant's hourly long-term statistics when HSEM
 has no history of its own yet. See
 [Backfill from long-term statistics](#backfill-from-long-term-statistics-issue-1433).
 
+Both modes can also take the hours of an independently controlled load, such
+as a heat pump with a price-driven schedule, from the integration that
+controls it. See [External load forecast](#external-load-forecast-issue-1524).
+
 ---
 
 ## ML mode (ridge regression)
@@ -677,6 +681,151 @@ filled from the hourly `sum` statistics of the same sensor, back to the
 how many days of the history came from statistics. The share shrinks as raw
 states accumulate, and is 0 once `purge_keep_days` covers the configured
 days.
+
+---
+
+## External load forecast (issue #1524)
+
+Some loads follow a schedule of their own. A heat pump controlled by a
+price-optimising integration may run reduced from 10:00 to 14:00 one day and
+increased from 09:00 to 11:00 the next. HSEM's forecast is built from the
+last days, so it can get the daily energy right and still put it in the wrong
+hours. Four hours of a 1.5 kW compressor are 6 kWh, which is a large part of
+a 10 kWh battery.
+
+The integration that controls the load knows the schedule. It can tell HSEM
+through a sensor, and HSEM then plans those hours with the published forecast
+in place of the load's usual consumption.
+
+### Setup
+
+Both fields are in the **Energy & ML** step and both are optional.
+
+| Field                  | Key                                  | What it is                                                                  |
+| ---------------------- | ------------------------------------ | --------------------------------------------------------------------------- |
+| External load forecast | `hsem_external_load_forecast_entity` | A sensor with a `forecast` attribute (format below). Its state is not used. |
+| External load power    | `hsem_external_load_power_entity`    | The measured power of the same load (W or kW), with long-term statistics.   |
+
+The forecast sensor alone is enough when the load is new or is not part of
+your house consumption sensor. When the load has been running behind the
+house meter, also set the power sensor. Otherwise the load is counted twice:
+once in the house history and once in the forecast.
+
+One load, or one sum of loads, is supported. For several devices, publish
+one forecast that adds them up and one power sensor that adds up their power.
+
+### The `forecast` attribute
+
+```yaml
+forecast:
+  - start: "2026-12-19T09:00:00+02:00"
+    end: "2026-12-19T10:00:00+02:00"
+    energy_kwh: 1.5
+  - start: "2026-12-19T10:00:00+02:00"
+    end: "2026-12-19T14:00:00+02:00"
+    energy_kwh: 0
+```
+
+- `start` and `end` are ISO 8601 times. A time without a UTC offset is taken
+  as Home Assistant local time.
+- `energy_kwh` is the electrical energy the load is expected to use in the
+  interval. `0` is a valid forecast: the load is expected to be off.
+- An interval can have any length up to 24 hours. The energy is spread evenly
+  inside it, so an hourly interval gives each quarter-hour slot a quarter of
+  its energy. Intervals shorter than a slot are added up.
+- Intervals must not overlap. Of two that do, the one that starts first is
+  used.
+- An entry is left out when a key is missing, a time cannot be read, the end
+  is not after the start, the interval is longer than 24 hours, the energy is
+  negative or not a number, or the energy means more than 50 kW on average.
+
+A template sensor is enough to try it:
+
+```yaml
+template:
+  - sensor:
+      - name: Heat pump forecast
+        state: "{{ now().isoformat() }}"
+        attributes:
+          forecast: >
+            {{ [
+              {"start": today_at("09:00").isoformat(),
+               "end": today_at("11:00").isoformat(),
+               "energy_kwh": 3.0},
+              {"start": today_at("11:00").isoformat(),
+               "end": today_at("15:00").isoformat(),
+               "energy_kwh": 0}
+            ] }}
+```
+
+### What HSEM does with it
+
+For every planning slot the forecast covers from start to end:
+
+$$
+load[t] = house\\_without\\_load[t] + external[t]
+$$
+
+- **Without a power sensor**, or for an hour the power sensor has no
+  statistics for, `house_without_load` is the normal house forecast and the
+  external forecast is added on top.
+- **With a power sensor and the rolling averages**, each of the four house
+  windows (1, 3, 7 and 14 days) of the slot's hour loses the load's average
+  over the same window. The four results are blended with the configured
+  weights and the outlier handling described below. This is the forecast the
+  average sensors would give for a house without the load.
+- **With a power sensor and ML**, the slot's ML forecast loses the load's
+  14-day average of the slot's hour. The ML energy sensor keeps measuring the
+  whole house, the load included.
+
+No value goes below zero.
+
+A slot the forecast does not cover, or covers only in part, keeps the normal
+whole-house forecast, which still contains the load's usual consumption. The
+same holds for every slot when the sensor is unavailable or the attribute is
+missing or invalid. The external forecast can only add information: it can
+never make the load forecast "not ready" or hold the plan.
+
+The slot that is running is planned with the live house power, as always, so
+the external forecast acts on the slots after it.
+
+Intervals are absolute times, so a forecast that is no longer updated runs
+out by itself: once its last interval has passed, every slot is back on the
+normal forecast. Until then HSEM uses what the sensor last published.
+
+### The load's history
+
+The load's averages come from the hourly long-term statistics of the power
+sensor, read once an hour for the last 15 days. The windows hold the newest
+days that have a value, like the house average sensors do. A sensor that is
+one day old already gives a first average, and nothing has to be relearned
+when you add or remove the feature: the house history itself is not changed.
+
+The power sensor needs a `state_class` (so Home Assistant keeps statistics)
+and a power unit. Without a power unit its history is not used, and a warning
+names the sensor once.
+
+### Checking the result
+
+The `data_quality` attribute of `sensor.hsem_workingmode_sensor` reports
+every cycle:
+
+| Key                             | Meaning                                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `external_load_forecast_status` | `ok`, `sensor_unavailable`, `invalid_forecast`, `no_forecast`, or `null` when no forecast sensor is set |
+| `external_load_forecast_slots`  | Number of planning slots that use the external forecast                                                 |
+| `external_load_forecast_kwh`    | External forecast energy in those slots                                                                 |
+| `external_load_replaced_kwh`    | Energy of the load's own history taken out of the house forecast                                        |
+
+`no_forecast` means the attribute is missing or empty, or no interval covers
+a whole slot of the plan. `invalid_forecast` means the attribute holds
+entries and none of them is valid.
+
+A change of status is written to the log, as info when the forecast is used
+and as a warning when it is not. The planned house load per slot
+(`avg_house_consumption_kwh`) already includes the external forecast, so the
+dashboard's consumption chart and the forecast accuracy sensors show the
+effect.
 
 ---
 

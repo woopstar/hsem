@@ -34,6 +34,7 @@ for the HSEM (Home Smart Energy Management) project. Read this before making any
 | `coordinator_helpers.py`                 | Pure strict-hold, load-readiness/signature, fuse-budget and coherent EV-write helpers                                                              |
 | `coordinator_ev_overrides.py`            | Current-slot EV overrides after the hold: force charge (#1103), auto-full on price ≤ 0 (#1325), cheap-price (#1324) and minimum-SoC charge (#1323) |
 | `coordinator_load_forecast.py`           | ML/avg consumption population, load readiness, missing/estimated-hour diagnostics (issue #1110)                                                    |
+| `coordinator_external_load.py`           | `ExternalLoadForecaster`: external load forecast sensor + the load's power statistics, applied to the cycle's slots (issue #1524)                  |
 | `coordinator_load_hold.py`               | Non-planner load-forecast safety hold, grid-only EV-only fallback (issue #1106), force-charge re-apply (issue #1103)                               |
 | `coordinator_tracking.py`                | Forecast, daily, financial, and savings accumulation                                                                                               |
 | `coordinator_meter_tracking.py`          | Feeds the daily, financial and savings trackers once per cycle, with or without a plan (issue #1267)                                               |
@@ -3407,3 +3408,23 @@ The chart card the dashboards used before was archived on 4 December 2026 after 
 - A wrapper that overrides `unit_of_measurement` must also return a valid native unit for every state that can hold a value. `HSEMUtilityMeterSensor.native_unit_of_measurement` falls back to kWh (the source is always HSEM's kWh integral sensor) until the source reports its own unit; the next restore-state save then writes kWh and heals the stored state.
 - HSEM appends each meter to `hass.data[DATA_UTILITY][source][DATA_TARIFF_SENSORS]` itself, so the meter removes itself from that list in `async_will_remove_from_hass`; otherwise a reload leaves removed meters there and the first source reading calls `start()` on an entity without `hass`.
 - Test wrappers of core sensor classes through the real `state` property (`tests/test_utility_meter_unit_fallback.py`), not only the constructor: a unit mismatch only shows up when HA computes the state.
+
+---
+
+## External Load Forecast Replaces the Load's Usual Share (issue #1524)
+
+A heat pump scheduled by price runs at other hours every day. The rolling averages and the ML forecast put its energy on the hours it ran before, so the battery was reserved for the wrong hours. An optional sensor (`hsem_external_load_forecast_entity`) now publishes the load's expected energy in a `forecast` attribute (`start`, `end`, `energy_kwh` per interval), and an optional power sensor of the same load (`hsem_external_load_power_entity`) says how much of the house history is the load's own.
+
+**Rules:**
+
+- The planner is not changed. `CoordinatorLoadForecastMixin._async_apply_external_load` runs after `_populate_consumption` and before `assess_load_forecast`, so readiness and the load signature see the load the planner plans with. It is skipped when the house population failed.
+- `models/external_load_forecast.py` (HA-free) parses the attribute and gives the energy of a slot. A slot has a value only when the intervals cover it from start to end. `energy_kwh = 0` is a forecast, never "missing". Invalid and overlapping entries are left out and counted, never repaired.
+- `custom_sensors/hourly_data_populator/external_load.py::apply_external_load_forecast` writes `rec.avg_house_consumption_kwh = house_without_load + external` and `rec.external_load_kwh = external` for covered slots only. It never writes the window fields.
+- The house history is not changed, and the hour-block sensors do not subtract the load (unlike the EV chargers). The load's share is taken out at forecast time: per window before the blend in a window-blend cycle, the 14-day average in an ML cycle. That way an uncovered slot, or a forecast sensor that is gone, falls back to the whole-house forecast with the load still in it, and nothing has to be relearned when the feature is added or removed. Do not move the subtraction into `HSEMHouseConsumptionPowerSensor`.
+- The load's windows come from the power sensor's hourly statistics (`ExternalLoadForecaster._async_device_windows`, 15 days, asked for in W, cached for an hour per entity). They are read only while the sensor's state has a power unit; a failed read is cached empty until the next refresh. No history for an hour means the external forecast is added on top for that hour.
+- `HourlyRecommendation.external_load_kwh` (`None` = not covered) is what `build_load_forecast_slots(..., every_slot=...)` selects on in a window-blend cycle: covered slots get a `LoadForecastSlot`, the rest is blended by the planner. An ML cycle still sends every slot. No `PlannerInput` field was added, so the backtest corpus did not need a refresh.
+- The feature never fails closed and never raises a missing-entity state. The outcome is `ExternalLoadReport`, attached to `DataQuality` in `_published_data_quality` (`external_load_forecast_status/_slots/_kwh`, `external_load_replaced_kwh`) and logged when the status or the number of rejected entries changes. It does not affect `is_complete`.
+- Both options are optional and clearable in the **Energy & ML** step. `flows/energy_and_ml.py::CLEARABLE_ENTITY_KEYS` lists the fields the options flow stores `""` for when the form leaves them out; add a new clearable entity of that step there.
+- One load (or one sum) per installation. Several loads are summed outside HSEM.
+
+Tests: `tests/models/test_external_load_forecast.py`, `tests/test_external_load_population.py` (windows, both modes, planner input and plan), `tests/test_coordinator_external_load.py` (report, statistics, logging, cycle), `tests/test_flow_step_routing.py` (clearable fields).

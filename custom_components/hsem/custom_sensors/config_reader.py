@@ -621,6 +621,12 @@ def build_sensor_config(
     cfg.battery_ac_power_entity = optional_entity_id(
         get_config_value(config_entry, "hsem_battery_ac_power_entity")
     )
+    cfg.external_load_forecast_entity = optional_entity_id(
+        get_config_value(config_entry, "hsem_external_load_forecast_entity")
+    )
+    cfg.external_load_power_entity = optional_entity_id(
+        get_config_value(config_entry, "hsem_external_load_power_entity")
+    )
 
     # ML consumption prediction — toggle and settings
     cfg.ml_consumption_enabled = bool(

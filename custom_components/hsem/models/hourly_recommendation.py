@@ -62,6 +62,9 @@ class HourlyRecommendation:
             plotting in a dashboard chart time-series.
         grid_import_kwh: Energy imported from the grid during this slot (kWh).
         grid_export_kwh: Energy exported to the grid during this slot (kWh).
+        external_load_kwh: Energy the external load forecast puts in this slot
+            (kWh), already part of ``avg_house_consumption_kwh``.  ``None``
+            when the forecast does not cover the slot (issue #1524).
     """
 
     start: datetime
@@ -90,3 +93,4 @@ class HourlyRecommendation:
     ev_total_planned_load_kwh: float = 0.0
     ev_charger_calculated_power: float = 0.0
     ev_second_charger_calculated_power: float = 0.0
+    external_load_kwh: float | None = None

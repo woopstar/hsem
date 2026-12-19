@@ -33,6 +33,7 @@
 - **Battery export minimum price floor** (issue #752) — optional per-slot hard floor below which intentional battery-to-grid export is forbidden (the optimizer still decides above the floor)
 - **Grid overcurrent protection** — respects main fuse rating, caps total grid draw
 - **Weekday/weekend consumption profiling** — separate EWMA load profiles for workdays and weekends improve prediction accuracy
+- **External load forecast** (issue #1524) — optional: a sensor published by another integration tells HSEM when a heat pump, water heater or other independently scheduled load will run, so the battery is reserved for the right hours. See [Consumption Prediction](docs/consumption-prediction.md#external-load-forecast-issue-1524)
 
 ### Solar & Forecast
 

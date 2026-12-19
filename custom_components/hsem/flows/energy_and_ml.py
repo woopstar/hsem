@@ -9,10 +9,16 @@ slots use forecast temperatures instead of a single broadcast value. The
 same weather forecast entity can also drive an opt-in wind-chill index
 feature (wind history/forecast derived from it, no dedicated wind sensor
 needed).
+
+The step also takes the two optional entities of the external load forecast
+(issue #1524): a sensor that publishes the expected consumption of an
+independently controlled load, and the power sensor of that load.  They work
+with the rolling averages and with ML alike.
 """
 
 from typing import Any
 
+from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
@@ -20,6 +26,25 @@ from homeassistant.helpers.selector import selector
 
 from custom_components.hsem.utils.misc import get_config_value, optional_entity_id
 from custom_components.hsem.utils.schema import vol
+
+#: Optional entities of this step that can be emptied again.  The form
+#: leaves a cleared field out of its data, so the options flow stores ``""``
+#: for each of them that is missing (issues #1450, #1524).
+CLEARABLE_ENTITY_KEYS = (
+    "hsem_battery_ac_power_entity",
+    "hsem_external_load_forecast_entity",
+    "hsem_external_load_power_entity",
+)
+
+
+def _suggested(config_entry: ConfigEntry | None, key: str) -> dict[str, str] | None:
+    """Return the saved entity as a suggestion, so the field can be emptied.
+
+    Unset, the option is ``vol.UNDEFINED``, which Home Assistant cannot send
+    to the frontend: the suggestion is left out then.
+    """
+    entity_id = optional_entity_id(get_config_value(config_entry, key))
+    return {"suggested_value": entity_id} if entity_id else None
 
 
 async def get_energy_and_ml_step_schema(  # NOSONAR
@@ -30,11 +55,6 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
     Includes energy meter entities for plan-vs-actual tracking AND
     the ML consumption prediction settings.
     """
-    # Unset, the option is ``vol.UNDEFINED``, which Home Assistant cannot
-    # send to the frontend: the suggestion is left out then.
-    battery_ac_power = optional_entity_id(
-        get_config_value(config_entry, "hsem_battery_ac_power_entity")
-    )
     return vol.Schema(
         {
             # --- Energy meter entities (daily plan-vs-actual + ML data source) ---
@@ -58,9 +78,7 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
             # monthly AC-side round-trip loss uses it (issue #1450).
             vol.Optional(
                 "hsem_battery_ac_power_entity",
-                description=(
-                    {"suggested_value": battery_ac_power} if battery_ac_power else None
-                ),
+                description=_suggested(config_entry, "hsem_battery_ac_power_entity"),
             ): selector({"entity": {"domain": "sensor"}}),
             # --- ML consumption prediction ---
             vol.Required(
@@ -131,6 +149,24 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
                         "step": 0.5,
                         "unit_of_measurement": "°C",
                         "mode": "slider",
+                    }
+                }
+            ),
+            # --- External load forecast (issue #1524), optional and clearable ---
+            vol.Optional(
+                "hsem_external_load_forecast_entity",
+                description=_suggested(
+                    config_entry, "hsem_external_load_forecast_entity"
+                ),
+            ): selector({"entity": {"domain": "sensor"}}),
+            vol.Optional(
+                "hsem_external_load_power_entity",
+                description=_suggested(config_entry, "hsem_external_load_power_entity"),
+            ): selector(
+                {
+                    "entity": {
+                        "domain": "sensor",
+                        "device_class": SensorDeviceClass.POWER,
                     }
                 }
             ),

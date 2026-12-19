@@ -110,6 +110,12 @@ class SensorConfig:
         house_consumption_power: Entity ID for house power meter.
         solar_production_power: Entity ID for solar production meter.
         house_power_includes_ev_charger_power: True if EV draw is already in house meter.
+        external_load_forecast_entity: Optional sensor whose ``forecast``
+            attribute holds the expected energy of an independently
+            controlled load (issue #1524).
+        external_load_power_entity: Optional power sensor of that load.  Its
+            statistics are used to take the load's own history out of the
+            house-load forecast before the external forecast is added.
 
         solcast_pv_forecast_forecast_today: Entity ID for today's Solcast forecast.
         solcast_pv_forecast_forecast_tomorrow: Entity ID for tomorrow's Solcast forecast.
@@ -388,6 +394,9 @@ class SensorConfig:
     # Monthly AC-side round-trip loss (issue #1450) — optional signed battery
     # power on the AC side of the inverter, positive while charging.
     battery_ac_power_entity: str | None = None
+    # External load forecast (issue #1524) — both optional.
+    external_load_forecast_entity: str | None = None
+    external_load_power_entity: str | None = None
 
     # ML consumption prediction — toggle and settings
     ml_consumption_enabled: bool = False

@@ -221,6 +221,11 @@ DEFAULT_CONFIG_VALUES = {
     # Monthly AC-side round-trip loss (issue #1450) — optional signed power of
     # the battery on the AC side of its inverter, positive while charging.
     "hsem_battery_ac_power_entity": vol.UNDEFINED,
+    # External load forecast (issue #1524) — optional sensor with a
+    # ``forecast`` attribute for an independently controlled load, and the
+    # optional power sensor of that load.
+    "hsem_external_load_forecast_entity": vol.UNDEFINED,
+    "hsem_external_load_power_entity": vol.UNDEFINED,
     # ML consumption prediction — toggle and settings
     "hsem_ml_consumption_enabled": False,
     "hsem_ml_consumption_energy_entity": vol.UNDEFINED,
