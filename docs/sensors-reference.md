@@ -2146,7 +2146,7 @@ and complete price/PV inputs.
 
 The four `external_load_*` keys report the optional external load forecast
 (issue #1524): its status (`ok`, `sensor_unavailable`, `invalid_forecast`,
-`no_forecast`, or `null` when no forecast sensor is configured), the number of
+`no_forecast`, `error`, or `null` when no forecast sensor is configured), the number of
 slots that use it, the forecast energy in those slots and the energy of the
 load's own history that was taken out of the house forecast. They never
 change `is_complete`. See

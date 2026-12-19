@@ -5158,8 +5158,8 @@ window-blend cycle the four window values of a covered slot are still
 validated and signed, although the planner does not read them for that slot.
 
 The external forecast never fails closed. An unavailable sensor, a missing or
-invalid attribute and an uncovered slot all leave the house forecast as it
-was. It is not applied in a cycle whose house forecast failed.
+invalid attribute, an uncovered slot and an unexpected error while reading
+or applying it all leave the house forecast as it was. It is not applied in a cycle whose house forecast failed.
 `DataQuality.external_load_forecast_status`, `_slots`, `_kwh` and
 `external_load_replaced_kwh` report the outcome and do not affect
 `is_complete`.

@@ -810,16 +810,18 @@ names the sensor once.
 The `data_quality` attribute of `sensor.hsem_workingmode_sensor` reports
 every cycle:
 
-| Key                             | Meaning                                                                                                 |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `external_load_forecast_status` | `ok`, `sensor_unavailable`, `invalid_forecast`, `no_forecast`, or `null` when no forecast sensor is set |
-| `external_load_forecast_slots`  | Number of planning slots that use the external forecast                                                 |
-| `external_load_forecast_kwh`    | External forecast energy in those slots                                                                 |
-| `external_load_replaced_kwh`    | Energy of the load's own history taken out of the house forecast                                        |
+| Key                             | Meaning                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `external_load_forecast_status` | `ok`, `sensor_unavailable`, `invalid_forecast`, `no_forecast`, `error`, or `null` when no forecast sensor is set |
+| `external_load_forecast_slots`  | Number of planning slots that use the external forecast                                                          |
+| `external_load_forecast_kwh`    | External forecast energy in those slots                                                                          |
+| `external_load_replaced_kwh`    | Energy of the load's own history taken out of the house forecast                                                 |
 
 `no_forecast` means the attribute is missing or empty, or no interval covers
 a whole slot of the plan. `invalid_forecast` means the attribute holds
-entries and none of them is valid.
+entries and none of them is valid. `error` means reading or applying the
+forecast failed unexpectedly; the log names the error and the plan goes on
+with the normal forecast.
 
 A change of status is written to the log, as info when the forecast is used
 and as a warning when it is not. The planned house load per slot

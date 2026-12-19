@@ -19,6 +19,8 @@ how much energy does the forecast put in it?
   :data:`MAX_INTERVAL`, with a negative or non-finite energy, or with a mean
   power above :data:`~custom_components.hsem.utils.metering.MAX_METER_KW` is
   left out and counted.
+- No value in an entry can raise: a time or a number Python cannot hold is
+  an invalid entry like any other.
 - Intervals may not overlap.  Of two that do, the one that starts first is
   kept.
 - A slot has a value only when the intervals cover it from start to end.
@@ -94,7 +96,22 @@ def _parse_time(value: object, default_tz: tzinfo) -> datetime | None:
         return None
     if value.tzinfo is None:
         value = value.replace(tzinfo=default_tz)
-    return utc_key(value)
+    try:
+        return utc_key(value)
+    except OverflowError:
+        # A time at the edge of the calendar leaves it when moved to UTC.
+        return None
+
+
+def _parse_energy(value: object) -> float | None:
+    """Return *value* as an energy in kWh, or ``None`` when it is not a number."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return convert_to_float(value)
+    except OverflowError:
+        # An integer too large for a float.
+        return None
 
 
 def _parse_interval(entry: object, default_tz: tzinfo) -> ExternalLoadInterval | None:
@@ -103,8 +120,7 @@ def _parse_interval(entry: object, default_tz: tzinfo) -> ExternalLoadInterval |
         return None
     start = _parse_time(entry.get("start"), default_tz)
     end = _parse_time(entry.get("end"), default_tz)
-    raw_energy = entry.get("energy_kwh")
-    energy = None if isinstance(raw_energy, bool) else convert_to_float(raw_energy)
+    energy = _parse_energy(entry.get("energy_kwh"))
     if start is None or end is None or energy is None:
         return None
     duration = end - start

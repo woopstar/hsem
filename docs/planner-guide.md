@@ -1485,7 +1485,7 @@ The `DataQuality` object on `PlannerOutput` reports completeness of the planning
 | `is_complete`                   | `bool`      | `True` when price/PV inputs are complete, `load_forecast_ready` is true, and no load hour is estimated |
 
 `external_load_forecast_status` is `ok`, `sensor_unavailable`,
-`invalid_forecast` or `no_forecast`. The four `external_load_*` fields never
+`invalid_forecast`, `no_forecast` or `error`. The four `external_load_*` fields never
 affect `is_complete`: without the external forecast the house-load forecast is
 used as it is. See
 [External load forecast](consumption-prediction.md#external-load-forecast-issue-1524).

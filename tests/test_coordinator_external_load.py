@@ -26,6 +26,7 @@ from custom_components.hsem.coordinator_data import CoordinatorData
 from custom_components.hsem.coordinator_external_load import (
     HISTORY_DAYS,
     PROFILE_REFRESH,
+    STATUS_ERROR,
     STATUS_INVALID_FORECAST,
     STATUS_NO_FORECAST,
     STATUS_OK,
@@ -313,6 +314,72 @@ class TestReport:
         await _apply(ExternalLoadForecaster(), _hass([naive]), _cfg(), recs)
 
         assert [rec.start.hour for rec in recs if rec.external_load_kwh] == [9]
+
+
+class TestUnexpectedErrors:
+    """An optional input never stops the update cycle."""
+
+    @pytest.mark.asyncio
+    async def test_an_error_is_reported_and_named_once(
+        self, clock: SimpleNamespace
+    ) -> None:
+        forecaster = ExternalLoadForecaster()
+        hass = _hass([_entry(9, 10, 1.0)])
+        recs = _recs()
+
+        with patch(
+            f"{_MODULE}.apply_external_load_forecast",
+            side_effect=ZeroDivisionError("slot width"),
+        ):
+            report, log = await _apply(forecaster, hass, _cfg(), recs)
+            second, second_log = await _apply(forecaster, hass, _cfg(), _recs())
+
+        assert report == ExternalLoadReport(status=STATUS_ERROR)
+        assert second == report
+        assert [rec.avg_house_consumption_kwh for rec in recs] == [2.0] * 24
+        # The error itself, then the status.
+        assert _levels(log) == ["warning", "warning"]
+        assert "ZeroDivisionError" in repr(log.call_args_list[0].args)
+        assert _levels(second_log) == []
+
+    @pytest.mark.asyncio
+    async def test_the_forecast_is_used_again_once_the_error_is_gone(
+        self, clock: SimpleNamespace
+    ) -> None:
+        forecaster = ExternalLoadForecaster()
+        hass = _hass([_entry(9, 10, 1.0)])
+
+        with patch(
+            f"{_MODULE}.apply_external_load_forecast", side_effect=RuntimeError("x")
+        ):
+            await _apply(forecaster, hass, _cfg(), _recs())
+        report, log = await _apply(forecaster, hass, _cfg(), _recs())
+
+        assert report.status == STATUS_OK
+        assert _levels(log) == ["info"]
+
+    @pytest.mark.asyncio
+    async def test_values_python_cannot_hold_are_invalid_entries(
+        self, clock: SimpleNamespace
+    ) -> None:
+        """They raised OverflowError and failed every cycle before the fix."""
+        forecast = [
+            {
+                "start": "0001-01-01T00:00:00",
+                "end": "0001-01-01T01:00:00",
+                "energy_kwh": 1,
+            },
+            {**_entry(9, 10, 1.0), "energy_kwh": 10**400},
+            _entry(11, 12, 1.0),
+        ]
+
+        report, _log = await _apply(
+            ExternalLoadForecaster(), _hass(forecast), _cfg(), _recs()
+        )
+
+        assert report == ExternalLoadReport(
+            status=STATUS_OK, slots=1, forecast_kwh=1.0, rejected_intervals=2
+        )
 
 
 class TestHistory:

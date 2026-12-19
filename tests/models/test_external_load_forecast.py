@@ -115,6 +115,11 @@ class TestParse:
             _entry("2026-12-19T09:00:00+00:00", "2026-12-19T10:00:00+00:00", "much"),
             # 60 kWh in one hour is above the 50 kW a house meter can show.
             _entry("2026-12-19T09:00:00+00:00", "2026-12-19T10:00:00+00:00", 60),
+            # Values Python cannot hold: a time that leaves the calendar when
+            # moved to UTC, and an integer too large for a float.
+            _entry("0001-01-01T00:00:00+01:00", "0001-01-01T01:00:00+01:00"),
+            _entry("9999-12-31T22:30:00-05:00", "9999-12-31T23:30:00-05:00"),
+            _entry("2026-12-19T09:00:00+00:00", "2026-12-19T10:00:00+00:00", 10**400),
         ],
     )
     def test_an_invalid_entry_is_left_out_and_counted(self, entry: object) -> None:
@@ -124,6 +129,14 @@ class TestParse:
 
         assert forecast.rejected == 1
         assert [i.energy_kwh for i in forecast.intervals] == pytest.approx([0.4])
+
+    def test_a_local_time_at_the_edge_of_the_calendar_is_left_out(self) -> None:
+        """Without offset it is local time, and 00:00 in Tallinn is before year 1."""
+        forecast = parse_external_load_forecast(
+            [_entry("0001-01-01T00:00:00", "0001-01-01T01:00:00")], _TALLINN
+        )
+
+        assert forecast == ExternalLoadForecast(rejected=1)
 
     def test_of_two_overlapping_intervals_the_first_is_kept(self) -> None:
         forecast = parse_external_load_forecast(

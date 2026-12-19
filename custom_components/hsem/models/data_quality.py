@@ -55,8 +55,9 @@ class DataQuality:
             :attr:`is_complete` False.
         external_load_forecast_status:
             Outcome of the external load forecast this cycle (issue #1524):
-            ``ok``, ``sensor_unavailable``, ``invalid_forecast`` or
-            ``no_forecast``.  ``None`` when no forecast sensor is configured.
+            ``ok``, ``sensor_unavailable``, ``invalid_forecast``,
+            ``no_forecast`` or ``error``.  ``None`` when no forecast sensor is
+            configured.
             It never makes the report incomplete: without the external
             forecast the house-load forecast is used as it is.
         external_load_forecast_slots:

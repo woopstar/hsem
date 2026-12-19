@@ -14,7 +14,9 @@ feature and applies the forecast to the cycle's recommendation slots:
 The feature can only add information.  Without a forecast sensor nothing
 runs.  A sensor that is unavailable, an attribute that is missing or
 invalid, and every slot the forecast does not cover leave the house-load
-forecast as it was.  The outcome of each cycle is an
+forecast as it was.  An error nobody foresaw is caught and reported as
+:data:`STATUS_ERROR`: an optional input must never stop the update cycle.
+The outcome of each cycle is an
 :class:`ExternalLoadReport`, published in ``data_quality`` and logged when it
 changes.
 
@@ -70,6 +72,8 @@ STATUS_SENSOR_UNAVAILABLE = "sensor_unavailable"
 STATUS_INVALID_FORECAST = "invalid_forecast"
 #: No valid interval covers a whole slot of the plan.
 STATUS_NO_FORECAST = "no_forecast"
+#: Reading or applying the forecast raised.
+STATUS_ERROR = "error"
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,9 +164,23 @@ class ExternalLoadForecaster:
         Returns:
             The report of this cycle.
         """
-        report = await self._async_report(
-            hass, cfg, recommendations, direct_forecast=direct_forecast
-        )
+        try:
+            report = await self._async_report(
+                hass, cfg, recommendations, direct_forecast=direct_forecast
+            )
+        except Exception as exc:
+            # An optional input must never stop the update cycle.  The error
+            # is named once; the status below is logged while it lasts.
+            previous = self._last_report
+            if previous is None or previous.status != STATUS_ERROR:
+                async_log(
+                    "warning",
+                    "[load] External load forecast from %s raised %s: %r",
+                    cfg.external_load_forecast_entity,
+                    type(exc).__name__,
+                    exc,
+                )
+            report = ExternalLoadReport(status=STATUS_ERROR)
         self._log_change(cfg, report)
         return report
 
