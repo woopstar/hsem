@@ -1478,7 +1478,17 @@ The `DataQuality` object on `PlannerOutput` reports completeness of the planning
 | `load_forecast_reason`          | `str/None`  | Machine-readable rejection reason, or `None` when ready                                                |
 | `load_forecast_missing_hours`   | `list[int]` | Hour blocks whose average sensors had no stored sample (issue #1110)                                   |
 | `load_forecast_estimated_hours` | `list[int]` | Missing hours filled with the conservative neighbour estimate                                          |
+| `external_load_forecast_status` | `str/None`  | External load forecast outcome (issue #1524); `None` when no forecast sensor is configured             |
+| `external_load_forecast_slots`  | `int`       | Slots that carry the external load forecast                                                            |
+| `external_load_forecast_kwh`    | `float`     | External forecast energy in those slots (kWh)                                                          |
+| `external_load_replaced_kwh`    | `float`     | The load's own history taken out of the house forecast of those slots (kWh)                            |
 | `is_complete`                   | `bool`      | `True` when price/PV inputs are complete, `load_forecast_ready` is true, and no load hour is estimated |
+
+`external_load_forecast_status` is `ok`, `sensor_unavailable`,
+`invalid_forecast`, `no_forecast` or `error`. The four `external_load_*` fields never
+affect `is_complete`: without the external forecast the house-load forecast is
+used as it is. See
+[External load forecast](consumption-prediction.md#external-load-forecast-issue-1524).
 
 ### Home Assistant attribute serialisation
 
@@ -1494,6 +1504,10 @@ directly to a sensor's `extra_state_attributes`:
   "load_forecast_reason": null,
   "load_forecast_missing_hours": [],
   "load_forecast_estimated_hours": [],
+  "external_load_forecast_status": null,
+  "external_load_forecast_slots": 0,
+  "external_load_forecast_kwh": 0.0,
+  "external_load_replaced_kwh": 0.0,
   "tomorrow_price_missing_hours": [],
   "tomorrow_pv_missing_hours": [],
   "day2_price_missing_hours": [],

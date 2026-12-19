@@ -5118,6 +5118,52 @@ window the planner does not read can neither hold the plan nor force a replan.
 When ML is not ready or fails, the cycle is a window-blend cycle and the rules
 above apply to all five values.
 
+#### External load forecast (issue #1524)
+
+An optional sensor publishes the expected energy of an independently
+controlled load as intervals (`start`, `end`, `energy_kwh`). The planner is
+not changed by it: the coordinator turns it into supplied-forecast entries
+before the planner input is built.
+
+For a recommendation slot the intervals cover from start to end, with
+`external` the interval energy that falls in the slot (spread evenly inside
+each interval):
+
+- `avg_house_consumption_kwh = house_without_load + external`, rounded to
+  1 Wh, and `external_load_kwh = external`.
+- `house_without_load` is the house forecast of the slot when the load has no
+  history for the slot's hour (no power sensor, or no statistics).
+- In a window-blend cycle with history, `house_without_load` is
+  `weighted_avg_consumption` of the four house windows of the hour, each
+  reduced by the load's average over the same window and floored at `0`,
+  scaled to the slot.
+- In a supplied-forecast (ML) cycle with history, `house_without_load` is the
+  slot's forecast minus the load's 14-day average of the hour scaled to the
+  slot, floored at `0`.
+
+A slot that is not covered, or covered in part, is not touched and has
+`external_load_kwh = None`. `energy_kwh = 0` is a forecast and covers its
+slots.
+
+`build_planner_input` emits a `LoadForecastSlot` for every slot in an ML
+cycle, as before, and for the slots with `external_load_kwh` set in a
+window-blend cycle. The planner therefore takes the covered slots as is and
+blends the windows for the rest. A window-blend cycle without a covered slot
+has an empty `load_forecast_slots` and its planner input is unchanged.
+
+The external forecast is applied before load-forecast readiness is assessed,
+so the validated values and the load signature are the ones the planner
+plans with: a changed external forecast changes the signature. In a
+window-blend cycle the four window values of a covered slot are still
+validated and signed, although the planner does not read them for that slot.
+
+The external forecast never fails closed. An unavailable sensor, a missing or
+invalid attribute, an uncovered slot and an unexpected error while reading
+or applying it all leave the house forecast as it was. It is not applied in a cycle whose house forecast failed.
+`DataQuality.external_load_forecast_status`, `_slots`, `_kwh` and
+`external_load_replaced_kwh` report the outcome and do not affect
+`is_complete`.
+
 #### Hour blocks without a stored sample (issue #1110)
 
 A young rolling window holds at most one sample per hour block, so a single

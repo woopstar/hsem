@@ -19,6 +19,7 @@ from custom_components.hsem.flows.battery_economics import (
     validate_battery_economics_input,
 )
 from custom_components.hsem.flows.energy_and_ml import (
+    CLEARABLE_ENTITY_KEYS,
     get_energy_and_ml_step_schema,
     validate_energy_and_ml_input,
 )
@@ -492,9 +493,10 @@ class HSEMOptionsFlow(config_entries.OptionsFlow):
             errors = await validate_energy_and_ml_input(self.hass, user_input)
             if not errors:
                 self._user_input.update(user_input)
-                # A cleared AC-side battery power sensor is omitted from the
-                # form data; store "" so the old entity is not kept (#1450).
-                self._user_input.setdefault("hsem_battery_ac_power_entity", "")
+                # A cleared optional sensor is omitted from the form data;
+                # store "" so the old entity is not kept (#1450, #1524).
+                for key in CLEARABLE_ENTITY_KEYS:
+                    self._user_input.setdefault(key, "")
 
                 # Preserve entity-managed options that the options-flow schemas
                 # do not collect — switches (force-charge-now, smart charging,

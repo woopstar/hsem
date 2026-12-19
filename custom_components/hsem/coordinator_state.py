@@ -24,6 +24,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from custom_components.hsem.coordinator_data import CoordinatorData
+from custom_components.hsem.coordinator_external_load import (
+    ExternalLoadForecaster,
+    ExternalLoadReport,
+)
 from custom_components.hsem.coordinator_helpers import (
     LoadForecastSignature,
 )
@@ -101,6 +105,8 @@ class CoordinatorSharedState(_Base):
     _effective_discharge_floor_pct: float | None
     _energy_tracker: EnergyTracker
     _ev_charging_plan: EVChargingPlan | None
+    _external_load: ExternalLoadForecaster
+    _external_load_report: ExternalLoadReport
     _ev_delivered_energy_tracker: EVDeliveredEnergyTracker
     _ev_held_power_w: float
     _ev_held_slot_start: datetime | None

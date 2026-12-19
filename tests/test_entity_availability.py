@@ -169,6 +169,21 @@ def test_the_ac_side_battery_power_sensor_is_tracked_when_configured() -> None:
     assert configured_entity_references(SensorConfig()) == ()
 
 
+def test_the_external_load_sensors_are_tracked_when_configured() -> None:
+    """A forecast sensor that goes away is named in the log (issue #1524)."""
+    cfg = SensorConfig(
+        external_load_forecast_entity="sensor.heat_pump_forecast",
+        external_load_power_entity="sensor.heat_pump_power",
+    )
+
+    keys = {ref.entity_id: ref.config_key for ref in configured_entity_references(cfg)}
+
+    assert keys == {
+        "sensor.heat_pump_forecast": "hsem_external_load_forecast_entity",
+        "sensor.heat_pump_power": "hsem_external_load_power_entity",
+    }
+
+
 def test_the_battery_temperature_is_tracked_while_the_cold_limit_is_on() -> None:
     """The temperature sensor is an input only while the planner uses it (#1513)."""
     cfg = SensorConfig(

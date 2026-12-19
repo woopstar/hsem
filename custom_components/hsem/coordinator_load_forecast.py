@@ -12,6 +12,11 @@ result is validated by
 :func:`~coordinator_helpers.assess_load_forecast`. Hour blocks without a
 stored sample are published in ``data_quality`` and logged once per change,
 so a stuck forecast always names the hours it is waiting for (issue #1110).
+
+An external load forecast, when one is configured, is then put into the
+slots it covers (issue #1524, :mod:`.coordinator_external_load`).  It runs
+before the forecast is validated, so the readiness check and the load
+signature see the load the planner will plan with.
 """
 
 from __future__ import annotations
@@ -20,6 +25,10 @@ import asyncio
 from dataclasses import replace
 from datetime import datetime
 
+from custom_components.hsem.coordinator_external_load import (
+    ExternalLoadForecaster,
+    ExternalLoadReport,
+)
 from custom_components.hsem.coordinator_helpers import assess_load_forecast
 from custom_components.hsem.coordinator_state import CoordinatorSharedState
 from custom_components.hsem.custom_sensors.hourly_data_populator.consumption import (
@@ -186,6 +195,9 @@ class CoordinatorLoadForecastMixin(CoordinatorSharedState):
         population = await self._populate_consumption(cfg)
         self._load_forecast_population = population
         self._log_load_forecast_gaps(population)
+        self._external_load_report = await self._async_apply_external_load(
+            cfg, population
+        )
 
         load_readiness = assess_load_forecast(
             self._hourly_recommendations,
@@ -228,17 +240,47 @@ class CoordinatorLoadForecastMixin(CoordinatorSharedState):
         self._last_load_forecast_readiness_reason = readiness_reason
         return consumption_ok
 
+    async def _async_apply_external_load(
+        self, cfg: SensorConfig, population: ConsumptionPopulation
+    ) -> ExternalLoadReport:
+        """Put the external load forecast into the slots it covers (issue #1524).
+
+        Skipped while the house-load forecast itself failed: there is nothing
+        to add the external forecast to.
+        """
+        if not population.ok:
+            return ExternalLoadReport()
+        forecaster: ExternalLoadForecaster | None = getattr(
+            self, "_external_load", None
+        )
+        if forecaster is None:
+            forecaster = self._external_load = ExternalLoadForecaster()
+        return await forecaster.async_apply(
+            self.hass,
+            cfg,
+            self._hourly_recommendations,
+            direct_forecast=population.direct_forecast,
+        )
+
     def _published_data_quality(self) -> DataQuality:
         """Return the data-quality report with this cycle's load-forecast gaps.
 
         The planner phase replaces ``_data_quality`` with the planner's own
-        report, so the gap lists are attached when the snapshot is published.
+        report, so the gap lists and the external load forecast report are
+        attached when the snapshot is published.
         """
         population: ConsumptionPopulation = getattr(
             self, "_load_forecast_population", ConsumptionPopulation(ok=False)
+        )
+        external: ExternalLoadReport = getattr(
+            self, "_external_load_report", ExternalLoadReport()
         )
         return replace(
             self._data_quality,
             load_forecast_missing_hours=list(population.missing_hours),
             load_forecast_estimated_hours=list(population.estimated_hours),
+            external_load_forecast_status=external.status,
+            external_load_forecast_slots=external.slots,
+            external_load_forecast_kwh=external.forecast_kwh,
+            external_load_replaced_kwh=external.replaced_kwh,
         )

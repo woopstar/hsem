@@ -2111,6 +2111,10 @@ input-completeness report. Example structure:
   "load_forecast_reason": "zero_forecast_with_live_demand",
   "load_forecast_missing_hours": [],
   "load_forecast_estimated_hours": [],
+  "external_load_forecast_status": null,
+  "external_load_forecast_slots": 0,
+  "external_load_forecast_kwh": 0.0,
+  "external_load_replaced_kwh": 0.0,
   "horizon_has_tomorrow": true,
   "horizon_days": 2,
   "tomorrow_price_missing_hours": [],
@@ -2139,6 +2143,14 @@ future value is missing, non-finite, or negative. A complete zero profile is
 valid while live house demand is at most 50 W; above that threshold the reason
 is `zero_forecast_with_live_demand`. `is_complete` requires both load readiness
 and complete price/PV inputs.
+
+The four `external_load_*` keys report the optional external load forecast
+(issue #1524): its status (`ok`, `sensor_unavailable`, `invalid_forecast`,
+`no_forecast`, `error`, or `null` when no forecast sensor is configured), the number of
+slots that use it, the forecast energy in those slots and the energy of the
+load's own history that was taken out of the house forecast. They never
+change `is_complete`. See
+[External load forecast](consumption-prediction.md#external-load-forecast-issue-1524).
 
 `load_forecast_missing_hours` lists the hour blocks whose rolling-average
 sensors have no stored sample yet. Up to 4 such hours are planned with a

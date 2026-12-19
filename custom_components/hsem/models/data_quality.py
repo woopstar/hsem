@@ -53,6 +53,20 @@ class DataQuality:
             Missing hours that were filled with the conservative neighbour
             estimate so planning could continue.  Non-empty makes
             :attr:`is_complete` False.
+        external_load_forecast_status:
+            Outcome of the external load forecast this cycle (issue #1524):
+            ``ok``, ``sensor_unavailable``, ``invalid_forecast``,
+            ``no_forecast`` or ``error``.  ``None`` when no forecast sensor is
+            configured.
+            It never makes the report incomplete: without the external
+            forecast the house-load forecast is used as it is.
+        external_load_forecast_slots:
+            Number of slots that carry the external load forecast.
+        external_load_forecast_kwh:
+            External forecast energy in those slots (kWh).
+        external_load_replaced_kwh:
+            Energy of the load's own history that was taken out of the
+            house-load forecast of those slots (kWh).
     """
 
     tomorrow_price_missing_hours: list[int] = field(default_factory=list)
@@ -67,6 +81,10 @@ class DataQuality:
     load_forecast_reason: str | None = None
     load_forecast_missing_hours: list[int] = field(default_factory=list)
     load_forecast_estimated_hours: list[int] = field(default_factory=list)
+    external_load_forecast_status: str | None = None
+    external_load_forecast_slots: int = 0
+    external_load_forecast_kwh: float = 0.0
+    external_load_replaced_kwh: float = 0.0
 
     @property
     def is_complete(self) -> bool:
@@ -95,6 +113,10 @@ class DataQuality:
             "load_forecast_reason": self.load_forecast_reason,
             "load_forecast_missing_hours": sorted(self.load_forecast_missing_hours),
             "load_forecast_estimated_hours": sorted(self.load_forecast_estimated_hours),
+            "external_load_forecast_status": self.external_load_forecast_status,
+            "external_load_forecast_slots": self.external_load_forecast_slots,
+            "external_load_forecast_kwh": self.external_load_forecast_kwh,
+            "external_load_replaced_kwh": self.external_load_replaced_kwh,
             "tomorrow_price_missing_hours": sorted(self.tomorrow_price_missing_hours),
             "tomorrow_pv_missing_hours": sorted(self.tomorrow_pv_missing_hours),
             "day2_price_missing_hours": sorted(self.day2_price_missing_hours),

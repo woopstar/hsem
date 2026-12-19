@@ -5,6 +5,10 @@ of its own for every slot.  The hour-granular
 :class:`~custom_components.hsem.models.hourly_consumption_average.HourlyConsumptionAverage`
 cannot carry that at sub-hourly slots, so the forecast travels to the planner
 in a list of these entries, one per slot, like prices do.
+
+A slot that carries an external load forecast (issue #1524) has a value of
+its own as well, whatever the source of the house forecast, so it gets an
+entry too.
 """
 
 from __future__ import annotations
@@ -46,22 +50,27 @@ def build_load_forecast_slots(
     recommendations: Iterable[HourlyRecommendation],
     planning_midnight: datetime,
     interval_minutes: int,
+    *,
+    every_slot: bool,
 ) -> list[LoadForecastSlot]:
-    """Return the forecast of every recommendation slot, keyed for the planner.
-
-    Only for a cycle whose ``avg_house_consumption_kwh`` is a forecast of its
-    own (``ConsumptionPopulation.direct_forecast``).
+    """Return the slots the planner takes the load of as is, keyed for it.
 
     Args:
         recommendations: The cycle's recommendation slots.
         planning_midnight: Timezone-aware local midnight of the planning day.
         interval_minutes: Slot width in minutes.
+        every_slot: ``avg_house_consumption_kwh`` is a forecast of its own in
+            every slot (``ConsumptionPopulation.direct_forecast``).  When
+            False, only the slots with an external load forecast get an
+            entry and the planner blends the window averages for the rest.
 
     Returns:
-        One entry per recommendation slot, in the same order.
+        One entry per selected recommendation slot, in the same order.
     """
     slots: list[LoadForecastSlot] = []
     for rec in recommendations:
+        if not every_slot and rec.external_load_kwh is None:
+            continue
         day_offset, slot_in_day = slot_position(
             rec.start, planning_midnight, interval_minutes
         )

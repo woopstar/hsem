@@ -430,9 +430,8 @@ def build_planner_input(
             hourly_recommendations,
             planning_midnight,
             cfg.recommendation_interval_minutes,
-        )
-        if direct_load_forecast
-        else [],
+            every_slot=direct_load_forecast,
+        ),
         price_points=price_points,
         price_profile=price_profile,
         load_reserve_enabled=cfg.load_reserve_enabled is True,

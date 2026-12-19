@@ -880,6 +880,8 @@ class TestOptionsFlowFinalStep:
             "device_name": "New",
             "hsem_ml_enabled": False,
             "hsem_battery_ac_power_entity": "",
+            "hsem_external_load_forecast_entity": "",
+            "hsem_external_load_power_entity": "",
         }
         _mock_hass(flow).config_entries.async_update_entry.assert_called_once_with(
             entry,
@@ -914,6 +916,55 @@ class TestOptionsFlowFinalStep:
 
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["data"]["hsem_battery_ac_power_entity"] == stored
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "key",
+        ["hsem_external_load_forecast_entity", "hsem_external_load_power_entity"],
+    )
+    @pytest.mark.parametrize("new_entity", [None, "sensor.new"])
+    async def test_the_external_load_sensors_can_be_cleared_and_changed(
+        self, key: str, new_entity: str | None
+    ) -> None:
+        """A cleared sensor must not come back from the old options (#1524)."""
+        entry = _make_entry(options={key: "sensor.old"})
+        flow = _make_options_flow(entry)
+        # The form leaves a cleared field out of its data.
+        user_input = {} if new_entity is None else {key: new_entity}
+
+        with patch(
+            f"{_OPTIONS_FLOW_MODULE}.validate_energy_and_ml_input",
+            AsyncMock(return_value={}),
+        ):
+            result = await flow.async_step_energy_and_ml(user_input)
+
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["data"][key] == (new_entity or "")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "key",
+        ["hsem_external_load_forecast_entity", "hsem_external_load_power_entity"],
+    )
+    async def test_the_energy_step_offers_the_external_load_sensors(
+        self, key: str
+    ) -> None:
+        """The saved sensor is suggested, so the field can be emptied (#1524)."""
+        flow = _make_options_flow(_make_entry(options={key: "sensor.old"}))
+
+        result = await flow.async_step_energy_and_ml()
+
+        markers = {str(marker): marker for marker in _schema(result).schema}
+        assert markers[key].description == {"suggested_value": "sensor.old"}
+        other = next(
+            name
+            for name in (
+                "hsem_external_load_forecast_entity",
+                "hsem_external_load_power_entity",
+            )
+            if name != key
+        )
+        assert markers[other].description is None
 
     @pytest.mark.asyncio
     async def test_the_energy_step_offers_the_ac_side_battery_sensor(self) -> None:
@@ -959,6 +1010,21 @@ class TestOptionsFlowFinalStep:
         assert "default" not in field
         if configured:
             assert field["description"] == {"suggested_value": "sensor.old"}
+
+    @pytest.mark.asyncio
+    async def test_the_external_load_power_field_only_offers_power_sensors(
+        self,
+    ) -> None:
+        """The load's history is read as power statistics (#1524)."""
+        fields = _serialized_fields(await get_energy_and_ml_step_schema(None))
+
+        by_name = {field["name"]: field for field in fields}
+        power = by_name["hsem_external_load_power_entity"]
+        forecast = by_name["hsem_external_load_forecast_entity"]
+        assert power["selector"]["entity"]["device_class"] == ["power"]
+        assert "device_class" not in forecast["selector"]["entity"]
+        assert power["optional"] is True
+        assert forecast["optional"] is True
 
     @pytest.mark.asyncio
     async def test_the_serialisation_check_catches_an_undefined_suggestion(
