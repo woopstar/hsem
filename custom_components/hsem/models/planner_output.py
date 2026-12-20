@@ -134,3 +134,9 @@ class PlannerOutput:
     #: the spread it was sized from and the reason when none is held.
     #: ``None`` when the option is off.
     load_reserve: dict[str, Any] | None = None
+    #: Capacity tariff record (issue #1535), from
+    #: ``planner.capacity_tariff.summarize_capacity_tariff``: the price per kW
+    #: and, per calendar month of the horizon, the billable peak, the free
+    #: import level, the planned peak and the cost the plan adds.  ``None``
+    #: when the option is off.
+    capacity_tariff: dict[str, Any] | None = None

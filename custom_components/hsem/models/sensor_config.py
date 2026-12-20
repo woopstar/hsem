@@ -435,6 +435,14 @@ class SensorConfig:
     terminal_price_tail_enabled: bool = False
     # Pre-peak reserve for load-forecast uncertainty (issue #1361).
     load_reserve_enabled: bool = False
+    # Capacity tariff (issue #1535): tariff per kW of monthly import peak and
+    # year, the capacity billed whatever the peak, the room kept below the
+    # billable peak, and the meter's optional monthly peak sensor.
+    capacity_tariff_enabled: bool = False
+    capacity_tariff_per_kw_year: float = 0.0
+    capacity_tariff_min_billable_kw: float = 2.5
+    capacity_tariff_margin_kw: float = 0.2
+    capacity_tariff_monthly_peak_sensor: str | None = None
 
     # Embedded OCPP 1.6 server for EV charger control (issue #603).
     ocpp_enabled: bool = False

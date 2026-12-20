@@ -54,6 +54,7 @@ from custom_components.hsem.flows.power import (
     validate_power_step_input,
 )
 from custom_components.hsem.flows.prices import (
+    CAPACITY_TARIFF_PEAK_SENSOR_KEY,
     get_prices_step_schema,
     validate_prices_input,
 )
@@ -121,6 +122,9 @@ class HSEMOptionsFlow(config_entries.OptionsFlow):
             errors = await validate_prices_input(self.hass, user_input)
             if not errors:
                 self._user_input.update(user_input)
+                # A cleared monthly peak sensor is omitted from the form
+                # data; store "" so the old entity is not kept (#1535).
+                self._user_input.setdefault(CAPACITY_TARIFF_PEAK_SENSOR_KEY, "")
                 return await self.async_step_months()
 
         data_schema = await get_prices_step_schema(self._config_entry)

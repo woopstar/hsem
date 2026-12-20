@@ -317,6 +317,7 @@ def generate_candidates(
             load_reserve=cost_weights.load_reserve if cost_weights else None,
             grid_charge_cutoff_kwh=grid_charge_cutoff_kwh(inp, usable_kwh),
             grid_charge_limit_kwh=grid_charge_limit_per_slot_kwh(inp),
+            capacity_tariff=cost_weights.capacity_tariff if cost_weights else None,
         )
         log_planner(
             "debug",

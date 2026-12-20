@@ -19,11 +19,14 @@ from custom_components.hsem.planner.battery_target import (
     summarize_battery_target,
 )
 from custom_components.hsem.planner.candidate_generator import (
-    CANDIDATE_MILP,
     CANDIDATE_PASSIVE,
     generate_candidates,
 )
 from custom_components.hsem.planner.candidate_selector import select_best_candidate
+from custom_components.hsem.planner.capacity_tariff import (
+    resolve_capacity_tariff,
+    summarize_capacity_tariff,
+)
 from custom_components.hsem.planner.charging.opportunistic_charge import (
     apply_opportunistic_charge,
 )
@@ -54,6 +57,7 @@ from custom_components.hsem.planner.engine_explanation import (
     _build_explanation,
     _derive_windows,
     apply_solver_outcome,
+    milp_violation_warning,
 )
 from custom_components.hsem.planner.engine_population import (
     _inject_live_data_into_current_slot,
@@ -610,6 +614,7 @@ def run_planner(inp: PlannerInput) -> PlannerOutput:
         cycle_cost_per_kwh=effective_cycle_cost,
         zone=now.tzinfo,
     )
+    cw.capacity_tariff = resolve_capacity_tariff(inp, slots, now)  # issue #1535
     candidates, winner, candidate_rejected, hysteresis_result = _select_candidate(
         slots,
         inp,
@@ -627,25 +632,8 @@ def run_planner(inp: PlannerInput) -> PlannerOutput:
         ev_configs=ev_configs,
     )
     # Surface MILP penalty violations in warnings if the winner used penalties
-    if (
-        winner.name == CANDIDATE_MILP
-        and winner.diagnostics is not None
-        and winner.diagnostics.get("has_violations", False)
-    ):
-        diag = winner.diagnostics
-        total = diag.get("total_violation_kwh", 0.0)
-        fuse_total = diag.get("total_fuse_violation_kwh", 0.0)
-        parts: list[str] = []
-        if total > 1e-9:
-            parts.append(f"SoC penalty={total:.4f} kWh")
-        if fuse_total > 1e-9:
-            parts.append(f"fuse excess={fuse_total:.4f} kWh")
-        if parts:
-            warnings.append(
-                f"MILP: Penalty violations detected ({', '.join(parts)}). "
-                f"The plan may have been forced due to out-of-bounds initial SoC "
-                f"or main fuse limit."
-            )
+    if violation := milp_violation_warning(winner.name, winner.diagnostics):
+        warnings.append(violation)
     # Step 5 — finalize plan from winner
     # Note: apply_optimization_strategy() and simulate_soc() are now applied
     # in the selector before scoring, so the winner's slots are already fully
@@ -727,6 +715,7 @@ def run_planner(inp: PlannerInput) -> PlannerOutput:
     flag_terminal_price_tail(expl, tail)
     expl.battery_efficiency = inp.battery_efficiency_basis  # issue #1431
     expl.load_reserve = summarize_load_reserve(cw.load_reserve, slots)
+    expl.capacity_tariff = summarize_capacity_tariff(cw.capacity_tariff, slots, now)
     pc = score_plan(
         slots,
         cw,
@@ -826,4 +815,5 @@ def run_planner(inp: PlannerInput) -> PlannerOutput:
         terminal_price_tail=tail,
         battery_efficiency=inp.battery_efficiency_basis,
         load_reserve=expl.load_reserve,
+        capacity_tariff=expl.capacity_tariff,
     )

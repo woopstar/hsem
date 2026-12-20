@@ -65,6 +65,7 @@ _EXPECTED_ATTR_KEYS = {
     "solver_time_limit_s",
     "terminal_price_tail",
     "load_reserve",
+    "capacity_tariff",
     "battery_efficiency",
     "constraints",
     "rejected_plans",

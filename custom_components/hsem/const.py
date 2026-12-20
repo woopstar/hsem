@@ -128,6 +128,15 @@ DEFAULT_CONFIG_VALUES = {
     # Hold a reserve at the end of the next expensive window, sized from the
     # measured spread of the load forecast (issue #1361).  Off: opt-in.
     "hsem_load_reserve_enabled": False,
+    # Capacity tariff (issue #1535) — price every kW by which a plan raises
+    # the calendar month's grid import peak.  Off: the plan is unchanged.
+    # The tariff is per kW and year; the peak sensor is the meter's
+    # "peak demand current month" and optional.
+    "hsem_capacity_tariff_enabled": False,
+    "hsem_capacity_tariff_per_kw_year": 0.0,
+    "hsem_capacity_tariff_min_billable_kw": 2.5,
+    "hsem_capacity_tariff_margin_kw": 0.2,
+    "hsem_capacity_tariff_monthly_peak_sensor": vol.UNDEFINED,
     "hsem_house_consumption_energy_weight_14d": 15,
     "hsem_house_consumption_energy_weight_1d": 25,
     "hsem_house_consumption_energy_weight_3d": 30,

@@ -47,6 +47,7 @@ from custom_components.hsem.models.sensor_config import SensorConfig
 from custom_components.hsem.planner import run_planner
 from custom_components.hsem.planner.charge_scheduler import apply_window_hysteresis
 from custom_components.hsem.utils.capacity_learner import CapacityLearner
+from custom_components.hsem.utils.capacity_tariff import read_month_peak_kw
 from custom_components.hsem.utils.datetime_utils import slot_contains, utc_key
 from custom_components.hsem.utils.logger import (
     async_log,
@@ -153,6 +154,7 @@ class CoordinatorPlannerPhaseMixin(CoordinatorDynamicFloorMixin):
                     "direct_forecast",
                     False,
                 ),
+                capacity_tariff_month_peak_kw=read_month_peak_kw(self, cfg, now),
             )
             planner_input.solar_corrector = self._solar_corrector
             accepted_planner_input = self._last_planner_input

@@ -29,6 +29,7 @@ from custom_components.hsem.models.sensor_config import SensorConfig
 from custom_components.hsem.models.solcast_slot import SolcastSlot
 from custom_components.hsem.planner.terminal_tail import TERMINAL_TAIL_WEIGHT
 from custom_components.hsem.utils.capacity_learner import CapacityLearner
+from custom_components.hsem.utils.capacity_tariff import capacity_tariff_input
 from custom_components.hsem.utils.charge_power_limit import (
     planning_max_charge_power_w,
     resolve_grid_charge_limit,
@@ -231,6 +232,7 @@ def build_planner_input(
     energy_tracker: EnergyTracker | None = None,
     direct_load_forecast: bool = False,
     charge_rate_learner: ChargeRateLearner | None = None,
+    capacity_tariff_month_peak_kw: float | None = None,
 ) -> PlannerInput:
     """Assemble a :class:`PlannerInput` from the coordinator's current pipeline state.
 
@@ -261,6 +263,8 @@ def build_planner_input(
             planner uses per slot, not the window blend (issues #1485, #1490).
         charge_rate_learner: Grid charge power per battery temperature,
             which can lower the grid charge limit (issue #1513).
+        capacity_tariff_month_peak_kw: The running month's grid import peak
+            from the meter in kW (issue #1535).  ``None`` when not read.
 
     Returns:
         A fully populated :class:`PlannerInput` ready for the planner engine.
@@ -435,6 +439,7 @@ def build_planner_input(
         price_points=price_points,
         price_profile=price_profile,
         load_reserve_enabled=cfg.load_reserve_enabled is True,
+        **capacity_tariff_input(cfg, capacity_tariff_month_peak_kw),
         load_error_profile=load_error_profile,
         price_published_until=(
             forecast_coverage.import_published_until if forecast_coverage else None

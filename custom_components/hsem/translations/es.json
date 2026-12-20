@@ -34,6 +34,8 @@
       "too_many_economics_deadlines": "Introduce como máximo 3 horas del día distintas.",
       "house_power_required": "Selecciona un sensor de consumo de la casa, o configura la potencia activa del inversor y del medidor para que HSEM calcule la carga de la casa.",
       "house_load_needs_inverter_1": "Configura la potencia activa del primer inversor antes que la del segundo.",
+      "capacity_tariff_out_of_range": "Introduce un valor dentro del rango de este campo.",
+      "capacity_tariff_price_required": "Introduce la tarifa de capacidad por kW y año, o desactiva la tarifa de capacidad.",
       "tls_cert_key_pair_required": "Indica tanto la ruta del certificado del servidor como la de la clave, o deja ambas vacías.",
       "tls_file_not_found": "Archivo no encontrado o no legible.",
       "tls_cert_key_mismatch": "No se pudieron cargar juntos el certificado y la clave del servidor. Comprueba que ambos sean archivos PEM y que la clave corresponda al certificado.",
@@ -172,7 +174,12 @@
           "hsem_export_electricity_min_price": "Precio mínimo de exportación requerido",
           "hsem_export_fee_per_kwh": "Tarifa de exportación por kWh",
           "hsem_curtail_pv_below_export_min_price": "Recortar exportación FV por debajo del precio mínimo",
-          "hsem_electricity_price_update_interval": "Intervalo de actualización del precio de electricidad (minutos)"
+          "hsem_electricity_price_update_interval": "Intervalo de actualización del precio de electricidad (minutos)",
+          "hsem_capacity_tariff_enabled": "Tarifa de capacidad: valorar el pico mensual de importación de red",
+          "hsem_capacity_tariff_per_kw_year": "Tarifa de capacidad por kW y año",
+          "hsem_capacity_tariff_min_billable_kw": "Capacidad mínima facturable (kW)",
+          "hsem_capacity_tariff_margin_kw": "Margen de seguridad de la tarifa de capacidad (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Sensor del pico mensual de importación de red (opcional)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Selecciona el sensor que proporciona los precios de electricidad de importación (p. ej. Strømligning, Energi Data Service, Nordpool, Amber Electric). Usa el precio que pagas: con peajes, cargos e IVA incluidos.",
@@ -182,7 +189,12 @@
           "hsem_export_electricity_min_price": "Límite por franja horaria para la exportación forzada de batería a la red. Por debajo de este precio, HSEM no obliga a la batería a descargarse hacia la red; la batería sigue cubriendo el consumo de la casa con normalidad, y alcanzar el umbral no activa la exportación automáticamente. Esto no bloquea la exportación fotovoltaica: el excedente solar sigue exportándose a cualquier precio no negativo. Solo un precio de exportación negativo hace que HSEM bloquee toda la exportación a la red, ya que entonces exportar costaría dinero.",
           "hsem_export_fee_per_kwh": "Margen de la comercializadora y tarifas de balance que se restan del precio de exportación bruto antes de que HSEM decida si exportar es rentable (issue #925). Si tu ingreso neto real por exportar es inferior al precio de mercado que muestra tu sensor de precios, indica aquí tu tarifa total por kWh. Cuando el precio neto (precio de mercado menos esta tarifa) se vuelve negativo, HSEM limita físicamente la exportación fotovoltaica en lugar de exportar con pérdidas. Ponlo a 0 si tu sensor de precio de exportación ya refleja el ingreso neto.",
           "hsem_curtail_pv_below_export_min_price": "Cuando está habilitado, bloquea físicamente toda la exportación a la red (el mismo límite que para precios negativos) cuando el precio de exportación cae por debajo del precio mínimo de exportación indicado arriba, incluso si sigue siendo positivo. Cuando está deshabilitado (predeterminado), el excedente de FV sigue exportándose hasta el límite de exportación a la red configurado para cualquier precio no negativo (issue #767); solo la exportación de batería a la red está controlada por el precio mínimo.",
-          "hsem_electricity_price_update_interval": "Con qué frecuencia proporciona nuevos datos tu sensor de precios (15, 30 o 60 minutos)."
+          "hsem_electricity_price_update_interval": "Con qué frecuencia proporciona nuevos datos tu sensor de precios (15, 30 o 60 minutos).",
+          "hsem_capacity_tariff_enabled": "Para tarifas de red que facturan la mayor potencia media importada de la red en un mes natural, como la tarifa de capacidad flamenca. Cuando está activada, el optimizador cuenta lo que cuesta un pico mensual más alto y solo sube el pico cuando la energía más barata lo compensa: reparte la carga desde la red en más intervalos y descarga la batería durante los picos de consumo previstos. Solo planificación: HSEM no reacciona a un pico de consumo dentro de un intervalo. Ajusta el intervalo de actualización del precio de electricidad al intervalo en el que tu contador mide el pico (15 minutos en Flandes). Por defecto: desactivada.",
+          "hsem_capacity_tariff_per_kw_year": "Lo que cuesta al año un kW de pico mensual, en la misma moneda y con los mismos impuestos que tu sensor de precios, como figura en la hoja de tarifas de tu distribuidora. El pico de un mes se factura a una doceava parte. Si tu tarifa se indica por kW y mes, multiplícala por 12. Debe ser mayor que 0 cuando la tarifa de capacidad está activada.",
+          "hsem_capacity_tariff_min_billable_kw": "Capacidad que se te factura sea cual sea tu pico (2,5 kW en Flandes). La importación de red hasta este nivel no añade coste. Súbela al pico que aceptas cada mes de todos modos, por ejemplo 3,5 kW, y el planificador usará ese nivel libremente. Por defecto: 2,5 kW.",
+          "hsem_capacity_tariff_margin_kw": "El planificador mantiene la importación de red planificada a esta distancia por debajo del pico facturable sin coste, como margen para el consumo que la previsión no muestra. 0 planifica justo hasta el pico. Por defecto: 0,2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Opcional—la mayor importación media de red del mes en curso según tu contador (W o kW), por ejemplo el sensor 'Peak demand current month' del HomeWizard P1. Con él, importar hasta un pico ya alcanzado este mes no añade coste. Sin él, cada mes cuenta desde la capacidad mínima facturable."
         },
         "description": "Configura tus sensores de precio de electricidad para los precios de importación y exportación.",
         "title": "Precios de electricidad"
@@ -616,6 +628,8 @@
       "too_many_economics_deadlines": "Introduce como máximo 3 horas del día distintas.",
       "house_power_required": "Selecciona un sensor de consumo de la casa, o configura la potencia activa del inversor y del medidor para que HSEM calcule la carga de la casa.",
       "house_load_needs_inverter_1": "Configura la potencia activa del primer inversor antes que la del segundo.",
+      "capacity_tariff_out_of_range": "Introduce un valor dentro del rango de este campo.",
+      "capacity_tariff_price_required": "Introduce la tarifa de capacidad por kW y año, o desactiva la tarifa de capacidad.",
       "tls_cert_key_pair_required": "Indica tanto la ruta del certificado del servidor como la de la clave, o deja ambas vacías.",
       "tls_file_not_found": "Archivo no encontrado o no legible.",
       "tls_cert_key_mismatch": "No se pudieron cargar juntos el certificado y la clave del servidor. Comprueba que ambos sean archivos PEM y que la clave corresponda al certificado.",
@@ -748,7 +762,12 @@
           "hsem_export_electricity_min_price": "Precio mínimo de exportación requerido",
           "hsem_export_fee_per_kwh": "Tarifa de exportación por kWh",
           "hsem_curtail_pv_below_export_min_price": "Recortar exportación FV por debajo del precio mínimo",
-          "hsem_electricity_price_update_interval": "Intervalo de actualización del precio de electricidad (minutos)"
+          "hsem_electricity_price_update_interval": "Intervalo de actualización del precio de electricidad (minutos)",
+          "hsem_capacity_tariff_enabled": "Tarifa de capacidad: valorar el pico mensual de importación de red",
+          "hsem_capacity_tariff_per_kw_year": "Tarifa de capacidad por kW y año",
+          "hsem_capacity_tariff_min_billable_kw": "Capacidad mínima facturable (kW)",
+          "hsem_capacity_tariff_margin_kw": "Margen de seguridad de la tarifa de capacidad (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Sensor del pico mensual de importación de red (opcional)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Selecciona el sensor que proporciona los precios de electricidad de importación (p. ej. Strømligning, Energi Data Service, Nordpool, Amber Electric). Usa el precio que pagas: con peajes, cargos e IVA incluidos.",
@@ -758,7 +777,12 @@
           "hsem_export_electricity_min_price": "Límite por franja horaria para la exportación forzada de batería a la red. Por debajo de este precio, HSEM no obliga a la batería a descargarse hacia la red; la batería sigue cubriendo el consumo de la casa con normalidad, y alcanzar el umbral no activa la exportación automáticamente. Esto no bloquea la exportación fotovoltaica: el excedente solar sigue exportándose a cualquier precio no negativo. Solo un precio de exportación negativo hace que HSEM bloquee toda la exportación a la red, ya que entonces exportar costaría dinero.",
           "hsem_export_fee_per_kwh": "Margen de la comercializadora y tarifas de balance que se restan del precio de exportación bruto antes de que HSEM decida si exportar es rentable (issue #925). Si tu ingreso neto real por exportar es inferior al precio de mercado que muestra tu sensor de precios, indica aquí tu tarifa total por kWh. Cuando el precio neto (precio de mercado menos esta tarifa) se vuelve negativo, HSEM limita físicamente la exportación fotovoltaica en lugar de exportar con pérdidas. Ponlo a 0 si tu sensor de precio de exportación ya refleja el ingreso neto.",
           "hsem_curtail_pv_below_export_min_price": "Cuando está habilitado, bloquea físicamente toda la exportación a la red (el mismo límite que para precios negativos) cuando el precio de exportación cae por debajo del precio mínimo de exportación indicado arriba, incluso si sigue siendo positivo. Cuando está deshabilitado (predeterminado), el excedente de FV sigue exportándose hasta el límite de exportación a la red configurado para cualquier precio no negativo (issue #767); solo la exportación de batería a la red está controlada por el precio mínimo.",
-          "hsem_electricity_price_update_interval": "Con qué frecuencia proporciona nuevos datos tu sensor de precios (15, 30 o 60 minutos)."
+          "hsem_electricity_price_update_interval": "Con qué frecuencia proporciona nuevos datos tu sensor de precios (15, 30 o 60 minutos).",
+          "hsem_capacity_tariff_enabled": "Para tarifas de red que facturan la mayor potencia media importada de la red en un mes natural, como la tarifa de capacidad flamenca. Cuando está activada, el optimizador cuenta lo que cuesta un pico mensual más alto y solo sube el pico cuando la energía más barata lo compensa: reparte la carga desde la red en más intervalos y descarga la batería durante los picos de consumo previstos. Solo planificación: HSEM no reacciona a un pico de consumo dentro de un intervalo. Ajusta el intervalo de actualización del precio de electricidad al intervalo en el que tu contador mide el pico (15 minutos en Flandes). Por defecto: desactivada.",
+          "hsem_capacity_tariff_per_kw_year": "Lo que cuesta al año un kW de pico mensual, en la misma moneda y con los mismos impuestos que tu sensor de precios, como figura en la hoja de tarifas de tu distribuidora. El pico de un mes se factura a una doceava parte. Si tu tarifa se indica por kW y mes, multiplícala por 12. Debe ser mayor que 0 cuando la tarifa de capacidad está activada.",
+          "hsem_capacity_tariff_min_billable_kw": "Capacidad que se te factura sea cual sea tu pico (2,5 kW en Flandes). La importación de red hasta este nivel no añade coste. Súbela al pico que aceptas cada mes de todos modos, por ejemplo 3,5 kW, y el planificador usará ese nivel libremente. Por defecto: 2,5 kW.",
+          "hsem_capacity_tariff_margin_kw": "El planificador mantiene la importación de red planificada a esta distancia por debajo del pico facturable sin coste, como margen para el consumo que la previsión no muestra. 0 planifica justo hasta el pico. Por defecto: 0,2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Opcional—la mayor importación media de red del mes en curso según tu contador (W o kW), por ejemplo el sensor 'Peak demand current month' del HomeWizard P1. Con él, importar hasta un pico ya alcanzado este mes no añade coste. Sin él, cada mes cuenta desde la capacidad mínima facturable."
         },
         "description": "Configura tus sensores de precio de electricidad para los precios de importación y exportación.",
         "title": "Precios de electricidad"

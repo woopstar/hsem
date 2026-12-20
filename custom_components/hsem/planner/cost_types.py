@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from custom_components.hsem.planner.battery_target import BatteryTargetSpec
+    from custom_components.hsem.planner.capacity_tariff import CapacityTariffSpec
     from custom_components.hsem.planner.load_reserve import LoadReservePlan
 
 
@@ -150,6 +151,11 @@ class CostWeights:
     # disables it.
     load_reserve: LoadReservePlan | None = None
 
+    # Capacity tariff (issue #1535).  Every candidate's ``score`` (never
+    # ``total_cost``) gains the tariff of each kW by which the plan raises a
+    # month's grid import peak.  ``None`` disables it.
+    capacity_tariff: CapacityTariffSpec | None = None
+
 
 @dataclass
 class PlanCostBreakdown:
@@ -161,8 +167,8 @@ class PlanCostBreakdown:
       to a real electricity bill.  Computed as
       ``import_cost − export_revenue + cycle_cost + conversion_loss_cost``.
     - :attr:`score` — selector objective.  Equals ``total_cost`` plus all
-      synthetic penalties and the terminal-SoC opportunity cost.  The
-      candidate selector minimises this value.
+      synthetic penalties, the terminal-SoC opportunity cost and the
+      capacity tariff cost.  The candidate selector minimises this value.
 
     Attributes:
         import_cost:
@@ -194,6 +200,12 @@ class PlanCostBreakdown:
             end of an expensive window, priced tier by tier as the MILP
             slack is (issue #1361), undiscounted.  Selector-only — does not
             enter :attr:`total_cost`.
+        capacity_tariff_cost:
+            Tariff of each kW by which the plan raises a calendar month's
+            grid import peak above its free level (issue #1535),
+            undiscounted, the same term as the MILP objective's.  Money, but
+            billed per month and not per kWh, so it is reported on its own
+            and does not enter :attr:`total_cost`.
         terminal_soc_value:
             Net change in stored energy valued at the single end value
             ``V`` (``replacement_price_per_kwh``): ``(E_0 − E_end) × V``,
@@ -215,7 +227,8 @@ class PlanCostBreakdown:
             Selector objective.  Equal to
             ``total_cost + soc_penalty + grid_limit_penalty
             + terminal_soc_value + battery_target_penalty
-            + load_reserve_penalty + charge_timing_bias``.
+            + load_reserve_penalty + charge_timing_bias
+            + capacity_tariff_cost``.
             **Lower is better.**  The candidate selector picks the plan
             with the lowest score.
         total:
@@ -234,6 +247,7 @@ class PlanCostBreakdown:
     terminal_soc_value: float = 0.0
     battery_target_penalty: float = 0.0
     load_reserve_penalty: float = 0.0
+    capacity_tariff_cost: float = 0.0
     charge_timing_bias: float = 0.0
     total_cost: float = 0.0
     score: float = 0.0

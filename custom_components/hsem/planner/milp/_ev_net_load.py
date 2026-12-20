@@ -1,4 +1,4 @@
-"""Resolve active co-optimised EVs and rebuild net load around them.
+"""Build the MILP's net load, with fixed or co-optimised EV loads.
 
 Extracted from ``milp_optimizer.py`` so it stays under the 30 KB file limit.
 Pure move: no behaviour change.
@@ -29,6 +29,39 @@ class ActiveEvNetLoad:
     net_load: np.ndarray  # type: ignore[name-defined]
     pv_avail: np.ndarray  # type: ignore[name-defined]
     base_load: np.ndarray  # type: ignore[name-defined]
+
+
+def fixed_ev_net_load(
+    slots: list[PlannedSlot],
+    future_idx: list[int],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:  # type: ignore[name-defined]
+    """Return ``(net_load, pv_avail, base_load)`` with the EV loads as fixed inputs.
+
+    Net load = house consumption + EV extra load − PV estimate, split into
+    ``base_load`` (demand after PV) and ``pv_avail`` (PV surplus after load).
+    ``pv_avail[t]`` is an explicit LP variable so a strongly negative net load
+    cannot make the model infeasible when SoC limits constrain charge.
+
+    EV adjustment: an active EV takes PV surplus before the battery, by its
+    total planned load (``ev_planned_load_kwh`` + ``ev_accounted_load_kwh``).
+    ``base_load`` is NOT increased: the battery never feeds the EV, and any EV
+    demand left after PV goes to the grid.
+
+    Args:
+        slots: The slot list of the solve.
+        future_idx: Slot index per LP index.
+    """
+    net_load = np.array(
+        [
+            slots[i].avg_house_consumption_kwh
+            + slots[i].ev_planned_load_kwh
+            - slots[i].solcast_pv_estimate_kwh
+            for i in future_idx
+        ],
+        dtype=float,
+    )
+    # PV surplus after house consumption, and remaining demand after PV.
+    return net_load, np.maximum(-net_load, 0.0), np.maximum(net_load, 0.0)
 
 
 def resolve_active_evs_and_net_load(

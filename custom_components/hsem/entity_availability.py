@@ -165,6 +165,12 @@ def configured_entity_references(cfg: SensorConfig) -> tuple[EntityReference, ..
         ):
             add(f"hsem_{field_name}", getattr(cfg, field_name))
 
+    if cfg.capacity_tariff_enabled:  # issue #1535
+        add(
+            "hsem_capacity_tariff_monthly_peak_sensor",
+            cfg.capacity_tariff_monthly_peak_sensor,
+        )
+
     if cfg.batteries_cold_charge_limit_enabled:  # issue #1513
         add(
             "hsem_huawei_solar_batteries_temperature",

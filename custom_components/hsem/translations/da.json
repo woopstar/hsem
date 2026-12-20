@@ -34,6 +34,8 @@
       "too_many_economics_deadlines": "Angiv højst 3 forskellige klokkeslæt.",
       "house_power_required": "Vælg en sensor for husets forbrug, eller angiv inverterens og elmålerens aktive effekt, så HSEM kan udlede husets forbrug.",
       "house_load_needs_inverter_1": "Angiv den første inverters aktive effekt før den anden inverters.",
+      "capacity_tariff_out_of_range": "Angiv en værdi inden for feltets interval.",
+      "capacity_tariff_price_required": "Angiv effekttariffen pr. kW og år, eller slå effekttariffen fra.",
       "tls_cert_key_pair_required": "Angiv både stien til servercertifikatet og servernøglen, eller lad begge være tomme.",
       "tls_file_not_found": "Filen findes ikke eller kan ikke læses.",
       "tls_cert_key_mismatch": "Servercertifikatet og nøglen kunne ikke indlæses sammen. Kontroller, at begge er PEM-filer, og at nøglen hører til certifikatet.",
@@ -134,7 +136,12 @@
           "hsem_export_electricity_min_price": "Minimum eksportpris påkrævet",
           "hsem_export_fee_per_kwh": "Eksportgebyr pr. kWh",
           "hsem_curtail_pv_below_export_min_price": "Begræns PV-eksport under minimumspris",
-          "hsem_electricity_price_update_interval": "Elpris opdateringsinterval (minutter)"
+          "hsem_electricity_price_update_interval": "Elpris opdateringsinterval (minutter)",
+          "hsem_capacity_tariff_enabled": "Effekttarif: prissæt månedens højeste nettræk",
+          "hsem_capacity_tariff_per_kw_year": "Effekttarif pr. kW og år",
+          "hsem_capacity_tariff_min_billable_kw": "Mindste afregnede effekt (kW)",
+          "hsem_capacity_tariff_margin_kw": "Sikkerhedsmargin for effekttarif (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Sensor for månedens højeste nettræk (valgfri)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Vælg den sensor, der leverer import-elpriser (f.eks. Strømligning, Energi Data Service, Nordpool, Amber Electric). Brug den pris, du betaler: inkl. tariffer, afgifter og moms.",
@@ -144,7 +151,12 @@
           "hsem_export_electricity_min_price": "Grænse pr. tidsrum for tvungen batteri-til-net-eksport. Under denne pris tvinger HSEM ikke batteriet til at aflade til nettet – batteriet dækker stadig husets forbrug som normalt, og at nå tærsklen udløser ikke automatisk eksport. Dette blokerer ikke PV-eksport: overskydende solenergi eksporteres fortsat ved enhver ikke-negativ pris. Kun en negativ eksportpris får HSEM til at blokere al net-eksport, da eksport så koster penge.",
           "hsem_export_fee_per_kwh": "Elhandlerens avance og balanceringsgebyrer trukket fra den rå eksportpris, før HSEM afgør, om det er en fordel at eksportere (issue #925). Hvis din faktiske nettoindtægt ved eksport er lavere end markedsprisen fra din prissensor, skal du angive dit samlede gebyr pr. kWh her. Når nettoprisen (markedspris minus dette gebyr) bliver negativ, begrænser HSEM fysisk PV-eksporten i stedet for at eksportere med tab. Sæt til 0, hvis din eksportprissensor allerede afspejler nettoindtægten.",
           "hsem_curtail_pv_below_export_min_price": "Når aktiveret, blokeres al neteksport fysisk (samme grænse som ved negative priser), når eksportprisen falder under minimumseksportprisen ovenfor, selv hvis den stadig er positiv. Når deaktiveret (standard), fortsætter overskydende PV-eksport op til den konfigurerede neteksportgrænse ved enhver ikke-negativ pris (issue #767); kun batteri-til-net-eksport styres af minimumsprisen.",
-          "hsem_electricity_price_update_interval": "Hvor ofte din prissensor giver nye data (15, 30 eller 60 minutter)."
+          "hsem_electricity_price_update_interval": "Hvor ofte din prissensor giver nye data (15, 30 eller 60 minutter).",
+          "hsem_capacity_tariff_enabled": "Til nettariffer, der afregner den højeste gennemsnitlige effekt fra nettet i en kalendermåned, f.eks. den flamske kapacitetstarif. Når den er slået til, medregner optimeringen, hvad en højere månedsspids koster, og hæver kun spidsen, når billigere energi betaler for det: netopladningen fordeles over flere intervaller, og batteriet aflades gennem forventede forbrugsspidser. Kun planlægning: HSEM reagerer ikke på en forbrugsspids inde i et interval. Sæt elprisens opdateringsinterval til det interval, din måler måler spidsen over (15 minutter i Flandern). Standard: slået fra.",
+          "hsem_capacity_tariff_per_kw_year": "Hvad én kW månedsspids koster pr. år, i samme valuta og med samme afgifter som din prissensor, som på netselskabets tarifblad. En måneds spids afregnes med en tolvtedel. Er din tarif angivet pr. kW og måned, så gang den med 12. Skal være over 0, når effekttariffen er slået til.",
+          "hsem_capacity_tariff_min_billable_kw": "Effekt, du afregnes for, uanset hvor høj din spids er (2,5 kW i Flandern). Nettræk op til dette niveau koster ikke ekstra. Hæv den til den spids, du alligevel accepterer hver måned, f.eks. 3,5 kW, så bruger planlæggeren det niveau frit. Standard: 2,5 kW.",
+          "hsem_capacity_tariff_margin_kw": "Planlæggeren holder det planlagte nettræk så langt under den afregnede spids uden omkostning, som plads til forbrug, prognosen ikke viser. 0 planlægger helt op til spidsen. Standard: 0,2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Valgfri—din målers højeste gennemsnitlige nettræk i den aktuelle måned (W eller kW), f.eks. HomeWizard P1-sensoren 'Peak demand current month'. Med den koster nettræk op til en spids, der allerede er sat i måneden, ikke ekstra. Uden den tæller hver måned fra den mindste afregnede effekt."
         },
         "description": "Konfigurer dine elprissensorer til import- og eksportpriser.",
         "title": "Elpriser"
@@ -616,6 +628,8 @@
       "too_many_economics_deadlines": "Angiv højst 3 forskellige klokkeslæt.",
       "house_power_required": "Vælg en sensor for husets forbrug, eller angiv inverterens og elmålerens aktive effekt, så HSEM kan udlede husets forbrug.",
       "house_load_needs_inverter_1": "Angiv den første inverters aktive effekt før den anden inverters.",
+      "capacity_tariff_out_of_range": "Angiv en værdi inden for feltets interval.",
+      "capacity_tariff_price_required": "Angiv effekttariffen pr. kW og år, eller slå effekttariffen fra.",
       "tls_cert_key_pair_required": "Angiv både stien til servercertifikatet og servernøglen, eller lad begge være tomme.",
       "tls_file_not_found": "Filen findes ikke eller kan ikke læses.",
       "tls_cert_key_mismatch": "Servercertifikatet og nøglen kunne ikke indlæses sammen. Kontroller, at begge er PEM-filer, og at nøglen hører til certifikatet.",
@@ -710,7 +724,12 @@
           "hsem_export_electricity_min_price": "Minimum eksportpris påkrævet",
           "hsem_export_fee_per_kwh": "Eksportgebyr pr. kWh",
           "hsem_curtail_pv_below_export_min_price": "Begræns PV-eksport under minimumspris",
-          "hsem_electricity_price_update_interval": "Elpris opdateringsinterval (minutter)"
+          "hsem_electricity_price_update_interval": "Elpris opdateringsinterval (minutter)",
+          "hsem_capacity_tariff_enabled": "Effekttarif: prissæt månedens højeste nettræk",
+          "hsem_capacity_tariff_per_kw_year": "Effekttarif pr. kW og år",
+          "hsem_capacity_tariff_min_billable_kw": "Mindste afregnede effekt (kW)",
+          "hsem_capacity_tariff_margin_kw": "Sikkerhedsmargin for effekttarif (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Sensor for månedens højeste nettræk (valgfri)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Vælg den sensor, der leverer import-elpriser (f.eks. Strømligning, Energi Data Service, Nordpool, Amber Electric). Brug den pris, du betaler: inkl. tariffer, afgifter og moms.",
@@ -720,7 +739,12 @@
           "hsem_export_electricity_min_price": "Grænse pr. tidsrum for tvungen batteri-til-net-eksport. Under denne pris tvinger HSEM ikke batteriet til at aflade til nettet – batteriet dækker stadig husets forbrug som normalt, og at nå tærsklen udløser ikke automatisk eksport. Dette blokerer ikke PV-eksport: overskydende solenergi eksporteres fortsat ved enhver ikke-negativ pris. Kun en negativ eksportpris får HSEM til at blokere al net-eksport, da eksport så koster penge.",
           "hsem_export_fee_per_kwh": "Elhandlerens avance og balanceringsgebyrer trukket fra den rå eksportpris, før HSEM afgør, om det er en fordel at eksportere (issue #925). Hvis din faktiske nettoindtægt ved eksport er lavere end markedsprisen fra din prissensor, skal du angive dit samlede gebyr pr. kWh her. Når nettoprisen (markedspris minus dette gebyr) bliver negativ, begrænser HSEM fysisk PV-eksporten i stedet for at eksportere med tab. Sæt til 0, hvis din eksportprissensor allerede afspejler nettoindtægten.",
           "hsem_curtail_pv_below_export_min_price": "Når aktiveret, blokeres al neteksport fysisk (samme grænse som ved negative priser), når eksportprisen falder under minimumseksportprisen ovenfor, selv hvis den stadig er positiv. Når deaktiveret (standard), fortsætter overskydende PV-eksport op til den konfigurerede neteksportgrænse ved enhver ikke-negativ pris (issue #767); kun batteri-til-net-eksport styres af minimumsprisen.",
-          "hsem_electricity_price_update_interval": "Hvor ofte din prissensor giver nye data (15, 30 eller 60 minutter)."
+          "hsem_electricity_price_update_interval": "Hvor ofte din prissensor giver nye data (15, 30 eller 60 minutter).",
+          "hsem_capacity_tariff_enabled": "Til nettariffer, der afregner den højeste gennemsnitlige effekt fra nettet i en kalendermåned, f.eks. den flamske kapacitetstarif. Når den er slået til, medregner optimeringen, hvad en højere månedsspids koster, og hæver kun spidsen, når billigere energi betaler for det: netopladningen fordeles over flere intervaller, og batteriet aflades gennem forventede forbrugsspidser. Kun planlægning: HSEM reagerer ikke på en forbrugsspids inde i et interval. Sæt elprisens opdateringsinterval til det interval, din måler måler spidsen over (15 minutter i Flandern). Standard: slået fra.",
+          "hsem_capacity_tariff_per_kw_year": "Hvad én kW månedsspids koster pr. år, i samme valuta og med samme afgifter som din prissensor, som på netselskabets tarifblad. En måneds spids afregnes med en tolvtedel. Er din tarif angivet pr. kW og måned, så gang den med 12. Skal være over 0, når effekttariffen er slået til.",
+          "hsem_capacity_tariff_min_billable_kw": "Effekt, du afregnes for, uanset hvor høj din spids er (2,5 kW i Flandern). Nettræk op til dette niveau koster ikke ekstra. Hæv den til den spids, du alligevel accepterer hver måned, f.eks. 3,5 kW, så bruger planlæggeren det niveau frit. Standard: 2,5 kW.",
+          "hsem_capacity_tariff_margin_kw": "Planlæggeren holder det planlagte nettræk så langt under den afregnede spids uden omkostning, som plads til forbrug, prognosen ikke viser. 0 planlægger helt op til spidsen. Standard: 0,2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Valgfri—din målers højeste gennemsnitlige nettræk i den aktuelle måned (W eller kW), f.eks. HomeWizard P1-sensoren 'Peak demand current month'. Med den koster nettræk op til en spids, der allerede er sat i måneden, ikke ekstra. Uden den tæller hver måned fra den mindste afregnede effekt."
         },
         "description": "Konfigurer dine elprissensorer til import- og eksportpriser.",
         "title": "Elpriser"
