@@ -26,6 +26,7 @@ from custom_components.hsem.utils.soc_bounds import finite_or
 
 if TYPE_CHECKING:
     from custom_components.hsem.models.planned_slot import PlannedSlot
+    from custom_components.hsem.planner.capacity_tariff import CapacityTariffSpec
     from custom_components.hsem.planner.load_reserve import LoadReservePlan
     from custom_components.hsem.planner.milp._battery_target_rows import (
         BatteryTargetRows,
@@ -66,6 +67,7 @@ def solve_milp(
     load_reserve: LoadReservePlan | None = None,
     grid_charge_cutoff_kwh: float | None = None,
     grid_charge_limit_kwh: float | None = None,
+    capacity_tariff: CapacityTariffSpec | None = None,
 ) -> tuple[list[PlannedSlot], dict] | None:
     """Solve the LP and return a deep-copy slot list with MILP recommendations.
 
@@ -183,6 +185,8 @@ def solve_milp(
             Grid charge cutoff in model kWh (issue #1496).  ``None`` = off.
         grid_charge_limit_kwh:
             Grid-funded charge per slot in kWh (issue #1500).  ``None`` = off.
+        capacity_tariff:
+            Cost of a higher monthly import peak (issue #1535).  ``None`` = off.
 
     Returns:
         A tuple ``(slots, diagnostics)`` where ``slots`` is a list of
@@ -280,26 +284,12 @@ def solve_milp(
         battery_export_min_price=battery_export_min_price,
     )
 
-    # Net load = house consumption + EV extra load − PV estimate, split into
-    # base_load (demand after PV) and pv_avail (PV surplus after load).
-    # pv_avail[t] is an explicit LP variable so a strongly negative net_load
-    # cannot make the model infeasible when SoC limits constrain charge.
-    #
-    # EV adjustment: an active EV takes PV surplus before the battery, by its
-    # total planned load (ev_planned_load_kwh + ev_accounted_load_kwh).
-    # base_load is NOT increased: the battery never feeds the EV, and any EV
-    # demand left after PV goes to the grid.
-    net_load = np.array(
-        [
-            slots[i].avg_house_consumption_kwh
-            + slots[i].ev_planned_load_kwh
-            - slots[i].solcast_pv_estimate_kwh
-            for i in future_idx
-        ],
-        dtype=float,
+    from custom_components.hsem.planner.milp._ev_net_load import (
+        fixed_ev_net_load,
+        resolve_active_evs_and_net_load,
     )
-    pv_avail = np.maximum(-net_load, 0.0)  # PV surplus after house consumption
-    base_load = np.maximum(net_load, 0.0)  # remaining demand after PV
+
+    net_load, pv_avail, base_load = fixed_ev_net_load(slots, future_idx)
 
     # EV accounted load: with base_load_includes_ev=True, ev_accounted_load_kwh
     # is the EV load already in avg_house_consumption_kwh.  The battery must
@@ -317,10 +307,6 @@ def solve_milp(
     # WITHOUT the pre-computed EV planned loads (the LP will decide allocation).
     # Otherwise keep the pre-existing EV adjustment (backward-compatible).
     # ------------------------------------------------------------------
-    from custom_components.hsem.planner.milp._ev_net_load import (
-        resolve_active_evs_and_net_load,
-    )
-
     _active_ev_net_load = resolve_active_evs_and_net_load(
         ev_configs=ev_configs,
         slots=slots,
@@ -367,6 +353,11 @@ def solve_milp(
     # Solver-native whole-amp EV lattice (issue #797): resolved before the
     # column layout so it can declare each EV's ev_{i}_amps / ev_{i}_on
     # blocks up front — no incremental widening required.
+    from custom_components.hsem.planner.milp._capacity_tariff import (
+        capacity_tariff_column_count,
+        capacity_tariff_rows,
+        price_capacity_peak,
+    )
     from custom_components.hsem.planner.milp._ev_amp_lattice import (
         resolve_ev_amp_plan,
     )
@@ -377,6 +368,7 @@ def solve_milp(
     )
 
     reserve_rows = load_reserve_rows(load_reserve, slots, future_idx)
+    peak_rows = capacity_tariff_rows(capacity_tariff, slots, future_idx)
     ev_amp_plan = resolve_ev_amp_plan(
         active_evs, max_dis=max_dis, slot_hours=slot_hours
     )
@@ -391,6 +383,7 @@ def solve_milp(
         battery_target=battery_target is not None,
         load_reserve=load_reserve_column_count(reserve_rows),
         grid_charge_cutoff=grid_charge_cutoff_kwh is not None,
+        capacity_tariff=capacity_tariff_column_count(peak_rows),
     )
     _off = derive_milp_offsets(column_layout, len(active_evs))
     ev_amp_offsets = _off.ev_amp_offsets
@@ -504,6 +497,7 @@ def solve_milp(
             battery_target.penalty_per_kwh
         )
     price_load_reserve_slack(c_obj, column_layout, reserve_rows)  # issue #1361
+    price_capacity_peak(c_obj, column_layout, peak_rows)  # issue #1535
 
     forecast_export_reserve_kwh = min(
         max(finite_or(battery_export_forecast_reserve_kwh, 0.0), 0.0), usable_kwh
@@ -560,6 +554,7 @@ def solve_milp(
         load_reserve=reserve_rows,
         grid_charge_cutoff_kwh=grid_charge_cutoff_kwh,
         grid_charge_limit_kwh=grid_charge_limit_kwh,
+        capacity_tariff=peak_rows,
     )
 
     # Solver-native whole-amp EV lattice (issue #797): link ev_c[t] to the

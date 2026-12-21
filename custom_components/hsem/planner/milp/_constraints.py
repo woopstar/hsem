@@ -16,6 +16,10 @@ from custom_components.hsem.planner.milp._battery_target_rows import (
     add_battery_target_row,
 )
 from custom_components.hsem.planner.milp._bounds import build_bounds
+from custom_components.hsem.planner.milp._capacity_tariff import (
+    CapacityTariffRows,
+    add_capacity_tariff_rows,
+)
 from custom_components.hsem.planner.milp._ev_constraints import (
     add_ev_and_session_constraint_rows,
 )
@@ -91,6 +95,7 @@ def _build_constraints(
     load_reserve: Sequence[LoadReserveRows] = (),
     grid_charge_cutoff_kwh: float | None = None,
     grid_charge_limit_kwh: float | None = None,
+    capacity_tariff: CapacityTariffRows | None = None,
 ) -> dict:
     """Build all LP constraint matrices and variable bounds.
 
@@ -116,6 +121,10 @@ def _build_constraints(
     ``grid_charge_limit_kwh`` (issue #1500) is the grid-funded charge one
     slot may store.  It lowers the upper bound of ``ec[t]`` to that plus the
     slot's PV-funded charge.  ``None`` changes nothing.
+
+    ``capacity_tariff`` (issue #1535) adds one row per slot that ties
+    ``gi[t]`` to its month's ``capacity_peak_excess`` column, when the layout
+    declares that block.  ``None`` adds nothing.
 
     Returns a dict with keys:
         ``A_eq``, ``b_eq``, ``A_ub``, ``b_ub``, ``bounds``,
@@ -477,6 +486,11 @@ def _build_constraints(
         charge_eff=charge_eff,
         current_kwh=current_kwh,
         usable_kwh=usable_kwh,
+    )
+    # A slot importing above its month's free level raises the peak the
+    # capacity tariff bills (issue #1535).
+    A_ub, b_ub = add_capacity_tariff_rows(
+        A_ub, b_ub, capacity_tariff, column_layout=column_layout
     )
 
     # ------------------------------------------------------------------

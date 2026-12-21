@@ -17,6 +17,7 @@ from custom_components.hsem.models.sensor_config import (
     EVChargerConfig,
     SensorConfig,
 )
+from custom_components.hsem.utils.capacity_tariff import apply_capacity_tariff_config
 from custom_components.hsem.utils.conversion import (
     convert_months_to_int,
     convert_to_boolean,
@@ -110,6 +111,7 @@ def build_sensor_config(
     cfg.load_reserve_enabled = convert_to_boolean(
         get_config_value(config_entry, "hsem_load_reserve_enabled")
     )
+    apply_capacity_tariff_config(cfg, config_entry)  # issue #1535
     _update_interval = convert_to_int(
         get_config_value(config_entry, "hsem_update_interval")
     )

@@ -111,6 +111,25 @@ def optional_entity_id(value: Any) -> str | None:
     return cast(str, value)
 
 
+def suggested_entity(config_entry: Any | None, key: str) -> dict[str, str] | None:
+    """Return a saved optional entity as a form suggestion, so it can be emptied.
+
+    A field with a ``default`` comes back filled when the user clears it.  A
+    suggestion does not.  Unset, the option is ``vol.UNDEFINED``, which Home
+    Assistant cannot send to the frontend: the suggestion is left out then.
+
+    Args:
+        config_entry: The Home Assistant config entry, or None.
+        key: The configuration key of the optional entity.
+
+    Returns:
+        ``{"suggested_value": entity_id}`` for ``vol.Optional(...,
+        description=...)``, or ``None`` when no entity is saved.
+    """
+    entity_id = optional_entity_id(get_config_value(config_entry, key))
+    return {"suggested_value": entity_id} if entity_id else None
+
+
 def clamp_efficiency(pct: float) -> float:
     """Convert an efficiency percentage (0-100) to a fraction (0.01-1.0).
 

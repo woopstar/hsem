@@ -395,6 +395,41 @@ def _build_explanation(
     )
 
 
+def milp_violation_warning(
+    winner_name: str, diagnostics: dict[str, Any] | None
+) -> str | None:
+    """Return the warning for a winning MILP plan that used penalty variables.
+
+    Args:
+        winner_name: Name of the published candidate.
+        diagnostics: That candidate's solver diagnostics, or ``None``.
+
+    Returns:
+        The warning text, or ``None`` when the winner is not the MILP plan
+        or its solve needed no SoC or main-fuse penalty.
+    """
+    if (
+        winner_name != CANDIDATE_MILP
+        or diagnostics is None
+        or not diagnostics.get("has_violations", False)
+    ):
+        return None
+    total = diagnostics.get("total_violation_kwh", 0.0)
+    fuse_total = diagnostics.get("total_fuse_violation_kwh", 0.0)
+    parts: list[str] = []
+    if total > 1e-9:
+        parts.append(f"SoC penalty={total:.4f} kWh")
+    if fuse_total > 1e-9:
+        parts.append(f"fuse excess={fuse_total:.4f} kWh")
+    if not parts:
+        return None
+    return (
+        f"MILP: Penalty violations detected ({', '.join(parts)}). "
+        f"The plan may have been forced due to out-of-bounds initial SoC "
+        f"or main fuse limit."
+    )
+
+
 def apply_solver_outcome(
     expl: PlanExplanation,
     candidates: Sequence[Any],

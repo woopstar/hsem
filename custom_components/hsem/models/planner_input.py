@@ -324,6 +324,23 @@ class PlannerInput:
     #: off or no history exists; the reserve is then not applied.
     load_error_profile: LoadErrorProfile | None = None
 
+    # --- capacity tariff: cost of a higher monthly import peak (issue #1535) ---
+    #: When True the planner prices every kW by which a plan raises a calendar
+    #: month's grid import peak.  Off: the plan is unchanged.
+    capacity_tariff_enabled: bool = False
+    #: Tariff per kW of monthly peak and year, in the price currency.  One
+    #: month's peak is billed a twelfth of it.  Zero prices nothing.
+    capacity_tariff_per_kw_year: float = 0.0
+    #: Capacity billed whatever the peak, in kW.  Import up to it is free.
+    capacity_tariff_min_billable_kw: float = 0.0
+    #: Planned import stays this many kW below the billable peak for free,
+    #: as room for load the forecast does not show.
+    capacity_tariff_margin_kw: float = 0.0
+    #: The running month's grid import peak from the meter, in kW.  ``None``
+    #: without a peak sensor or a reading; the month then counts from the
+    #: minimum billable capacity.
+    capacity_tariff_month_peak_kw: float | None = None
+
     # --- EV planned load integration — primary EV (optional, disabled by default) ---
     #: When True, the primary EV planned load feature is active.
     ev_planned_load_enabled: bool = False

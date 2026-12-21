@@ -2018,5 +2018,39 @@ exporting then costs money.
 
 The planner applies a single import price and export price per slot. It does not
 model time-of-use (TOU) tariffs with multiple simultaneous price components (e.g.
-capacity tariffs, network fees, or spot + fixed-premium structures). These can be
+network fees, or spot + fixed-premium structures). These can be
 factored in manually by adjusting the import price values fed to the planner.
+
+### Capacity tariff (monthly grid import peak)
+
+A tariff that bills the highest average grid import power of a calendar month,
+such as the Flemish capacity tariff, is modelled when you turn it on in the
+**Prices** step (issue #1535). You enter what one kW of monthly peak costs per
+year, the minimum billable capacity (2.5 kW in Flanders) and a safety margin,
+and optionally your meter's "peak this month" sensor.
+
+The optimiser then counts what a higher monthly peak costs. Grid import up to
+the peak you are billed for anyway is planned as before. Above it the plan
+raises the peak only when cheaper energy pays for it: it spreads grid charging
+over more intervals and discharges the battery through a forecast load peak.
+
+Example, a solve with a 15-minute interval: an empty 10 kWh battery that
+charges at up to 5 kW, a house load of 0.4 kW, the cheapest prices from 02:00
+to 04:00, a tariff of 53 per kW and year, a minimum billable capacity of
+2.5 kW and no margin. Without the capacity tariff the plan imports 5.56 kW in
+the cheapest quarter hours; the energy of the day costs 1.53 and the month's
+peak rises by 3.06 kW, which costs 13.50. With it the plan imports at most
+2.5 kW and charges over more quarter hours; the energy costs 1.61 and the peak
+stays at the minimum billable capacity.
+
+What it does not do:
+
+- It plans. It does not watch the running quarter hour or shed load when the
+  house draws more than forecast. Keep a safety margin for that.
+- Set the price update interval to 15 minutes. With 30 or 60 minutes a slot's
+  average hides the quarter hours inside it.
+- Without a peak sensor the planner does not know a peak already set this
+  month and counts every month from the minimum billable capacity.
+
+The plan explanation sensor's `capacity_tariff` attribute shows, per month,
+the measured peak, the free import level, the plan's peak and what it adds.

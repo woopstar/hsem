@@ -362,6 +362,7 @@ def _planner_output_summary(output: PlannerOutput) -> dict[str, Any]:
         # None when the target is disabled.
         "battery_target": output.battery_target,
         "load_reserve": output.load_reserve,
+        "capacity_tariff": output.capacity_tariff,
         "candidates": candidates_summary,
         "slots": [_slot_to_dict(s) for s in output.slots],
         "charge_windows": [_window_to_dict(w) for w in output.charge_windows],

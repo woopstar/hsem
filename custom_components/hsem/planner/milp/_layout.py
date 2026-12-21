@@ -97,6 +97,10 @@ ABOVE_CUTOFF_KWH_BLOCK = "above_cutoff_kwh"
 #: Per-slot binary, 1 while the slot ends above the grid charge cutoff SoC.
 ABOVE_CUTOFF_MODE_BLOCK = "above_cutoff_mode"
 
+#: Planned import peak above the free level, in kW, one column per calendar
+#: month of the horizon (capacity tariff, issue #1535).
+CAPACITY_PEAK_BLOCK = "capacity_peak_excess"
+
 
 def build_milp_column_layout(
     m: int,
@@ -110,6 +114,7 @@ def build_milp_column_layout(
     battery_target: bool = False,
     load_reserve: int = 0,
     grid_charge_cutoff: bool = False,
+    capacity_tariff: int = 0,
 ) -> MilpColumnLayout:
     """Return the canonical column layout for one MILP model.
 
@@ -145,6 +150,9 @@ def build_milp_column_layout(
             the grid charge cutoff SoC and adds the ``above_cutoff_kwh`` and
             ``above_cutoff_mode`` blocks, one column per slot each
             (issue #1496).
+        capacity_tariff: Number of ``capacity_peak_excess`` columns: one per
+            calendar month of the horizon under a capacity tariff
+            (issue #1535).
 
     Returns:
         A validated :class:`MilpColumnLayout`.
@@ -175,6 +183,8 @@ def build_milp_column_layout(
     if grid_charge_cutoff:
         blocks.append((ABOVE_CUTOFF_KWH_BLOCK, m))
         blocks.append((ABOVE_CUTOFF_MODE_BLOCK, m))
+    if capacity_tariff:
+        blocks.append((CAPACITY_PEAK_BLOCK, capacity_tariff))
     # Managed-EV amp/on columns are declared last, after every physical
     # block, so intermediate dense-matrix extenders built against the
     # pre-amp-lattice width stay valid for every row that never references

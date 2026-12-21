@@ -73,6 +73,8 @@ cycle are durable; stale generations must not publish.
 | `milp/_export_cap.py`          | Resolves DNO/inverter grid-export power cap per slot.                                                                                                                   |
 | `milp/_grid_charge_cutoff.py`  | Limits grid-funded charge to the Huawei grid charge cutoff SoC (issue #1496).                                                                                           |
 | `milp/_grid_charge_power.py`   | Per-slot charge ceiling from the Huawei grid charge maximum power (issue #1500).                                                                                        |
+| `capacity_tariff.py`           | Capacity tariff (issue #1535): resolves the months of the horizon into a `CapacityTariffSpec`, prices a plan's added monthly import peak, builds the plan summary       |
+| `milp/_capacity_tariff.py`     | One `capacity_peak_excess` column per month and one row per slot for the capacity tariff (issue #1535).                                                                 |
 | `cost_function.py`             | Scores a candidate plan — source of truth for cost math                                                                                                                 |
 | `soc_simulation.py`            | Simulates battery SoC forward through a slot plan                                                                                                                       |
 | `ev_planner.py`                | EV-specific planning logic                                                                                                                                              |
@@ -3428,3 +3430,26 @@ A heat pump scheduled by price runs at other hours every day. The rolling averag
 - One load (or one sum) per installation. Several loads are summed outside HSEM.
 
 Tests: `tests/models/test_external_load_forecast.py`, `tests/test_external_load_population.py` (windows, both modes, planner input and plan), `tests/test_coordinator_external_load.py` (report, statistics, logging, cycle), `tests/test_flow_step_routing.py` (clearable fields).
+
+---
+
+## Capacity Tariff: the Monthly Grid Import Peak Has a Price (issue #1535)
+
+Opt-in, default off (`hsem_capacity_tariff_enabled`, **Prices** step). For tariffs that bill the highest average grid import power of a calendar month (Flanders: quarter-hour average, 2.5 kW minimum). Nothing priced a peak before this: the main-fuse limit (#567, #1119) is a ceiling, not a cost.
+
+**Rules:**
+
+- `planner/capacity_tariff.py::resolve_capacity_tariff()` is the only place that decides whether the tariff is on and builds the `CapacityTariffSpec`: `price_per_kw = yearly tariff / 12`, and per calendar month of the horizon a free import level `F = max(max(measured peak, minimum billable) − margin, 0)`. The measured peak applies to the month that contains `now` only. A later month starts at the minimum billable capacity.
+- MILP: block `capacity_peak_excess`, one column `x[k]` per month (kW, no upper bound), one row per future slot `gi[t] − h[t]·x[k] ≤ F[k]·h[t]`, objective coefficient `price_per_kw`, undiscounted. The block is declared after the grid-charge-cutoff blocks and only with a spec. Never make the row hard: a house load above `F` must stay feasible.
+- The spec travels as `CostWeights.capacity_tariff`. `candidate_generator.py` hands it to the MILP and `score_plan` adds `PlanCostBreakdown.capacity_tariff_cost` to `score`, never to `total_cost`, for every candidate.
+- `SCORE_TOLERANCE_KWH = 0.01`: the score ignores a slot less than that above the free level. Published flows are rounded to 3 decimals and a battery that runs empty takes the rounding of the slots before it in its last discharge, so a plan held at the free level is published 1–4 Wh above it. With `1e-3` such a plan was scored 0.2 at 50 per kW.
+- Peak tests must not assert an exact peak. Equal-priced slots give the solver equal-cost vertices, and which one it returns is not stable. Assert `<= free level + tolerance` or `> a level the plan cannot reach without the tariff`.
+- HA side in `utils/capacity_tariff.py`: `apply_capacity_tariff_config()` (options → `SensorConfig`), `read_month_peak_kw()` (peak sensor, W or kW → kW, called from `coordinator_planner_phase.py`), `MonthPeakMemory` (last reading of the running month, in memory only: a restart forgets it), `capacity_tariff_input()` (the five `PlannerInput` fields).
+- The peak sensor is optional and clearable: `options_flow.py` stores `""` for it when the prices form leaves it out. `entity_availability.py` tracks it only while the tariff is on.
+- The summary is `PlannerOutput.capacity_tariff` and `PlanExplanation.capacity_tariff` (plan explanation attribute and diagnostics). There is no sensor entity for it.
+- Not done: no control inside a running interval (no quarter-hour budget, no reactive discharge). A slot is the meter's quarter hour only with a 15-minute interval.
+- `suggested_entity()` moved from `flows/energy_and_ml.py` to `utils/misc.py` when the prices step needed it too.
+- `milp_optimizer.py`, `engine_core.py`, `coordinator_builder.py`, `coordinator_planner_phase.py` and `config_reader.py` are within a few hundred bytes of the 30 KiB limit. To make room, the fixed-EV net load moved to `milp/_ev_net_load.py::fixed_ev_net_load()` and the MILP violation warning to `engine_explanation.py::milp_violation_warning()`.
+- Five new `PlannerInput` fields: the backtest corpus, the recorded day and `tests/fixtures/cycle-2026-10-15-0346.json` were refreshed (`scripts/backtest_harvest.py --refresh-corpus`; the fixture by hand).
+
+Tests: `tests/planner/test_capacity_tariff.py` (spec, cost, summary, MILP rows, `build_planner_input → run_planner`), `tests/test_capacity_tariff_config.py` (options, peak memory, sensor read, flows, availability).

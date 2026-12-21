@@ -34,6 +34,8 @@
       "too_many_economics_deadlines": "Gib höchstens 3 verschiedene Uhrzeiten ein.",
       "house_power_required": "Wählen Sie einen Hausverbrauchssensor oder setzen Sie die Wirkleistung von Wechselrichter und Stromzähler, damit HSEM die Hauslast ableiten kann.",
       "house_load_needs_inverter_1": "Setzen Sie die Wirkleistung des ersten Wechselrichters vor der des zweiten.",
+      "capacity_tariff_out_of_range": "Gib einen Wert innerhalb des Bereichs dieses Felds ein.",
+      "capacity_tariff_price_required": "Gib den Kapazitätstarif pro kW und Jahr ein oder schalte den Kapazitätstarif aus.",
       "tls_cert_key_pair_required": "Setze sowohl den Pfad zum Serverzertifikat als auch zum Serverschlüssel, oder lass beide leer.",
       "tls_file_not_found": "Datei nicht gefunden oder nicht lesbar.",
       "tls_cert_key_mismatch": "Serverzertifikat und Schlüssel konnten nicht zusammen geladen werden. Prüfe, dass beide PEM-Dateien sind und der Schlüssel zum Zertifikat gehört.",
@@ -172,7 +174,12 @@
           "hsem_export_electricity_min_price": "Erforderlicher Mindestexportpreis",
           "hsem_export_fee_per_kwh": "Exportgebühr pro kWh",
           "hsem_curtail_pv_below_export_min_price": "PV-Export unter Mindestpreis abregeln",
-          "hsem_electricity_price_update_interval": "Strompreis-Aktualisierungsintervall (Minuten)"
+          "hsem_electricity_price_update_interval": "Strompreis-Aktualisierungsintervall (Minuten)",
+          "hsem_capacity_tariff_enabled": "Kapazitätstarif: monatliche Netzbezugsspitze bepreisen",
+          "hsem_capacity_tariff_per_kw_year": "Kapazitätstarif pro kW und Jahr",
+          "hsem_capacity_tariff_min_billable_kw": "Mindestens abgerechnete Leistung (kW)",
+          "hsem_capacity_tariff_margin_kw": "Sicherheitsabstand für den Kapazitätstarif (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Sensor für die monatliche Netzbezugsspitze (optional)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Wähle den Sensor, der Stromimportpreise liefert (z. B. Strømligning, Energi Data Service, Nordpool, Amber Electric). Verwende den Preis, den du zahlst: inklusive Netzentgelten, Abgaben und Mehrwertsteuer.",
@@ -182,7 +189,12 @@
           "hsem_export_electricity_min_price": "Untergrenze pro Zeitfenster für erzwungenen Batterie-zu-Netz-Export. Unterhalb dieses Preises zwingt HSEM die Batterie nicht zur Einspeisung ins Netz – die Batterie versorgt weiterhin normal den Hausverbrauch, und das Erreichen der Schwelle löst keinen automatischen Export aus. Dies blockiert nicht den PV-Export: überschüssiger Solarstrom wird bei jedem nicht-negativen Preis weiterhin exportiert. Nur ein negativer Exportpreis veranlasst HSEM, den gesamten Netzexport zu blockieren, da der Export dann Geld kosten würde.",
           "hsem_export_fee_per_kwh": "Händlermarge und Ausgleichsgebühren, die vom rohen Exportpreis abgezogen werden, bevor HSEM entscheidet, ob sich der Export lohnt (issue #925). Wenn dein tatsächlicher Nettoerlös beim Export niedriger ist als der von deinem Preissensor gemeldete Marktpreis, gib hier deine Gesamtgebühr pro kWh an. Sinkt der Nettopreis (Marktpreis minus dieser Gebühr) unter null, begrenzt HSEM den PV-Export physisch, anstatt mit Verlust zu exportieren. Setze den Wert auf 0, wenn dein Exportpreissensor bereits den Nettoerlös widerspiegelt.",
           "hsem_curtail_pv_below_export_min_price": "Wenn aktiviert, wird die gesamte Netzeinspeisung physisch blockiert (dieselbe Grenze wie bei negativen Preisen), sobald der Exportpreis unter den oben festgelegten Mindestexportpreis fällt, auch wenn er noch positiv ist. Wenn deaktiviert (Standard), wird überschüssiger PV-Export weiterhin bis zum konfigurierten Netzexportlimit bei jedem nicht negativen Preis fortgesetzt (Issue #767); nur der Batterie-zu-Netz-Export wird durch den Mindestpreis gesteuert.",
-          "hsem_electricity_price_update_interval": "Wie oft dein Preissensor neue Daten liefert (15, 30 oder 60 Minuten)."
+          "hsem_electricity_price_update_interval": "Wie oft dein Preissensor neue Daten liefert (15, 30 oder 60 Minuten).",
+          "hsem_capacity_tariff_enabled": "Für Netztarife, die die höchste durchschnittliche Netzbezugsleistung eines Kalendermonats abrechnen, zum Beispiel den flämischen Kapazitätstarif. Wenn aktiviert, berücksichtigt der Optimierer, was eine höhere Monatsspitze kostet, und erhöht die Spitze nur, wenn günstigere Energie das bezahlt: Er verteilt die Netzladung auf mehr Intervalle und entlädt die Batterie während prognostizierter Lastspitzen. Nur Planung: HSEM reagiert nicht auf eine Lastspitze innerhalb eines Intervalls. Stelle das Strompreis-Aktualisierungsintervall auf das Intervall ein, über das dein Zähler die Spitze misst (15 Minuten in Flandern). Standard: aus.",
+          "hsem_capacity_tariff_per_kw_year": "Was ein kW Monatsspitze pro Jahr kostet, in derselben Währung und mit denselben Steuern wie dein Preissensor, wie im Tarifblatt deines Netzbetreibers. Die Spitze eines Monats wird mit einem Zwölftel davon abgerechnet. Ist dein Tarif pro kW und Monat angegeben, multipliziere ihn mit 12. Muss über 0 liegen, wenn der Kapazitätstarif aktiviert ist.",
+          "hsem_capacity_tariff_min_billable_kw": "Leistung, die dir unabhängig von deiner Spitze abgerechnet wird (2,5 kW in Flandern). Netzbezug bis zu diesem Wert kostet nichts zusätzlich. Erhöhe den Wert auf die Spitze, die du ohnehin jeden Monat akzeptierst, zum Beispiel 3,5 kW, dann nutzt der Planer diesen Wert frei. Standard: 2,5 kW.",
+          "hsem_capacity_tariff_margin_kw": "Der Planer hält den geplanten Netzbezug ohne Kosten so weit unter der abgerechneten Spitze, als Reserve für Last, die die Prognose nicht zeigt. 0 plant bis genau an die Spitze. Standard: 0,2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Optional—der höchste durchschnittliche Netzbezug des laufenden Monats laut deinem Zähler (W oder kW), zum Beispiel der HomeWizard-P1-Sensor 'Peak demand current month'. Mit ihm kostet Netzbezug bis zu einer in diesem Monat bereits gesetzten Spitze nichts zusätzlich. Ohne ihn zählt jeder Monat ab der mindestens abgerechneten Leistung."
         },
         "description": "Konfiguriere deine Strompreissensoren für Import- und Exportpreise.",
         "title": "Strompreise"
@@ -616,6 +628,8 @@
       "too_many_economics_deadlines": "Gib höchstens 3 verschiedene Uhrzeiten ein.",
       "house_power_required": "Wählen Sie einen Hausverbrauchssensor oder setzen Sie die Wirkleistung von Wechselrichter und Stromzähler, damit HSEM die Hauslast ableiten kann.",
       "house_load_needs_inverter_1": "Setzen Sie die Wirkleistung des ersten Wechselrichters vor der des zweiten.",
+      "capacity_tariff_out_of_range": "Gib einen Wert innerhalb des Bereichs dieses Felds ein.",
+      "capacity_tariff_price_required": "Gib den Kapazitätstarif pro kW und Jahr ein oder schalte den Kapazitätstarif aus.",
       "tls_cert_key_pair_required": "Setze sowohl den Pfad zum Serverzertifikat als auch zum Serverschlüssel, oder lass beide leer.",
       "tls_file_not_found": "Datei nicht gefunden oder nicht lesbar.",
       "tls_cert_key_mismatch": "Serverzertifikat und Schlüssel konnten nicht zusammen geladen werden. Prüfe, dass beide PEM-Dateien sind und der Schlüssel zum Zertifikat gehört.",
@@ -748,7 +762,12 @@
           "hsem_export_electricity_min_price": "Erforderlicher Mindestexportpreis",
           "hsem_export_fee_per_kwh": "Exportgebühr pro kWh",
           "hsem_curtail_pv_below_export_min_price": "PV-Export unter Mindestpreis abregeln",
-          "hsem_electricity_price_update_interval": "Strompreis-Aktualisierungsintervall (Minuten)"
+          "hsem_electricity_price_update_interval": "Strompreis-Aktualisierungsintervall (Minuten)",
+          "hsem_capacity_tariff_enabled": "Kapazitätstarif: monatliche Netzbezugsspitze bepreisen",
+          "hsem_capacity_tariff_per_kw_year": "Kapazitätstarif pro kW und Jahr",
+          "hsem_capacity_tariff_min_billable_kw": "Mindestens abgerechnete Leistung (kW)",
+          "hsem_capacity_tariff_margin_kw": "Sicherheitsabstand für den Kapazitätstarif (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Sensor für die monatliche Netzbezugsspitze (optional)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Wähle den Sensor, der Stromimportpreise liefert (z. B. Strømligning, Energi Data Service, Nordpool, Amber Electric). Verwende den Preis, den du zahlst: inklusive Netzentgelten, Abgaben und Mehrwertsteuer.",
@@ -758,7 +777,12 @@
           "hsem_export_electricity_min_price": "Untergrenze pro Zeitfenster für erzwungenen Batterie-zu-Netz-Export. Unterhalb dieses Preises zwingt HSEM die Batterie nicht zur Einspeisung ins Netz – die Batterie versorgt weiterhin normal den Hausverbrauch, und das Erreichen der Schwelle löst keinen automatischen Export aus. Dies blockiert nicht den PV-Export: überschüssiger Solarstrom wird bei jedem nicht-negativen Preis weiterhin exportiert. Nur ein negativer Exportpreis veranlasst HSEM, den gesamten Netzexport zu blockieren, da der Export dann Geld kosten würde.",
           "hsem_export_fee_per_kwh": "Händlermarge und Ausgleichsgebühren, die vom rohen Exportpreis abgezogen werden, bevor HSEM entscheidet, ob sich der Export lohnt (issue #925). Wenn dein tatsächlicher Nettoerlös beim Export niedriger ist als der von deinem Preissensor gemeldete Marktpreis, gib hier deine Gesamtgebühr pro kWh an. Sinkt der Nettopreis (Marktpreis minus dieser Gebühr) unter null, begrenzt HSEM den PV-Export physisch, anstatt mit Verlust zu exportieren. Setze den Wert auf 0, wenn dein Exportpreissensor bereits den Nettoerlös widerspiegelt.",
           "hsem_curtail_pv_below_export_min_price": "Wenn aktiviert, wird die gesamte Netzeinspeisung physisch blockiert (dieselbe Grenze wie bei negativen Preisen), sobald der Exportpreis unter den oben festgelegten Mindestexportpreis fällt, auch wenn er noch positiv ist. Wenn deaktiviert (Standard), wird überschüssiger PV-Export weiterhin bis zum konfigurierten Netzexportlimit bei jedem nicht negativen Preis fortgesetzt (Issue #767); nur der Batterie-zu-Netz-Export wird durch den Mindestpreis gesteuert.",
-          "hsem_electricity_price_update_interval": "Wie oft dein Preissensor neue Daten liefert (15, 30 oder 60 Minuten)."
+          "hsem_electricity_price_update_interval": "Wie oft dein Preissensor neue Daten liefert (15, 30 oder 60 Minuten).",
+          "hsem_capacity_tariff_enabled": "Für Netztarife, die die höchste durchschnittliche Netzbezugsleistung eines Kalendermonats abrechnen, zum Beispiel den flämischen Kapazitätstarif. Wenn aktiviert, berücksichtigt der Optimierer, was eine höhere Monatsspitze kostet, und erhöht die Spitze nur, wenn günstigere Energie das bezahlt: Er verteilt die Netzladung auf mehr Intervalle und entlädt die Batterie während prognostizierter Lastspitzen. Nur Planung: HSEM reagiert nicht auf eine Lastspitze innerhalb eines Intervalls. Stelle das Strompreis-Aktualisierungsintervall auf das Intervall ein, über das dein Zähler die Spitze misst (15 Minuten in Flandern). Standard: aus.",
+          "hsem_capacity_tariff_per_kw_year": "Was ein kW Monatsspitze pro Jahr kostet, in derselben Währung und mit denselben Steuern wie dein Preissensor, wie im Tarifblatt deines Netzbetreibers. Die Spitze eines Monats wird mit einem Zwölftel davon abgerechnet. Ist dein Tarif pro kW und Monat angegeben, multipliziere ihn mit 12. Muss über 0 liegen, wenn der Kapazitätstarif aktiviert ist.",
+          "hsem_capacity_tariff_min_billable_kw": "Leistung, die dir unabhängig von deiner Spitze abgerechnet wird (2,5 kW in Flandern). Netzbezug bis zu diesem Wert kostet nichts zusätzlich. Erhöhe den Wert auf die Spitze, die du ohnehin jeden Monat akzeptierst, zum Beispiel 3,5 kW, dann nutzt der Planer diesen Wert frei. Standard: 2,5 kW.",
+          "hsem_capacity_tariff_margin_kw": "Der Planer hält den geplanten Netzbezug ohne Kosten so weit unter der abgerechneten Spitze, als Reserve für Last, die die Prognose nicht zeigt. 0 plant bis genau an die Spitze. Standard: 0,2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Optional—der höchste durchschnittliche Netzbezug des laufenden Monats laut deinem Zähler (W oder kW), zum Beispiel der HomeWizard-P1-Sensor 'Peak demand current month'. Mit ihm kostet Netzbezug bis zu einer in diesem Monat bereits gesetzten Spitze nichts zusätzlich. Ohne ihn zählt jeder Monat ab der mindestens abgerechneten Leistung."
         },
         "description": "Konfiguriere deine Strompreissensoren für Import- und Exportpreise.",
         "title": "Strompreise"

@@ -61,6 +61,7 @@ from custom_components.hsem.models.what_if_history import WhatIfHistory
 from custom_components.hsem.planner.ev_planner import EVChargingPlan
 from custom_components.hsem.planner.ev_soc_economics import EVSoCEconomicsResult
 from custom_components.hsem.utils.capacity_learner import CapacityLearner
+from custom_components.hsem.utils.capacity_tariff import MonthPeakMemory
 from custom_components.hsem.utils.charge_rate_learner import ChargeRateLearner
 from custom_components.hsem.utils.dynamic_floor import DynamicDischargeFloor
 from custom_components.hsem.utils.efficiency_learner import EfficiencyLearner
@@ -97,6 +98,7 @@ class CoordinatorSharedState(_Base):
     _daily_tracker: DailyPlanVsActualTracker
     _data_quality: DataQuality
     _forecast_coverage: ForecastCoverage | None
+    _capacity_tariff_peak: MonthPeakMemory
     _dynamic_floor: DynamicDischargeFloor
     _efficiency_learner: EfficiencyLearner
     _charge_rate_learner: ChargeRateLearner

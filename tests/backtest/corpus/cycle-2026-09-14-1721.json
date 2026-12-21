@@ -23,6 +23,11 @@
     "battery_target_soc_enabled": false,
     "battery_target_soc_pct": 100.0,
     "battery_target_soc_time": "17:00:00",
+    "capacity_tariff_enabled": false,
+    "capacity_tariff_margin_kw": 0.0,
+    "capacity_tariff_min_billable_kw": 0.0,
+    "capacity_tariff_month_peak_kw": null,
+    "capacity_tariff_per_kw_year": 0.0,
     "consumption_averages": [
       {
         "avg_14d": 0.288,

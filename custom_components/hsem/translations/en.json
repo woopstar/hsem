@@ -34,6 +34,8 @@
       "too_many_economics_deadlines": "Enter at most 3 different times of day.",
       "house_power_required": "Select a house consumption sensor, or set the inverter and power meter active power so HSEM can derive the house load.",
       "house_load_needs_inverter_1": "Set the first inverter's active power before the second inverter's.",
+      "capacity_tariff_out_of_range": "Enter a value inside the range of this field.",
+      "capacity_tariff_price_required": "Enter the capacity tariff per kW and year, or turn the capacity tariff off.",
       "tls_cert_key_pair_required": "Set both the server certificate and the server key path, or leave both empty.",
       "tls_file_not_found": "File not found or not readable.",
       "tls_cert_key_mismatch": "The server certificate and key could not be loaded together. Check that both are PEM files and that the key belongs to the certificate.",
@@ -172,7 +174,12 @@
           "hsem_export_electricity_min_price": "Export Minimum Price Required",
           "hsem_export_fee_per_kwh": "Export Fee Per kWh",
           "hsem_curtail_pv_below_export_min_price": "Curtail PV Export Below Minimum Price",
-          "hsem_electricity_price_update_interval": "Electricity Price Update Interval (minutes)"
+          "hsem_electricity_price_update_interval": "Electricity Price Update Interval (minutes)",
+          "hsem_capacity_tariff_enabled": "Capacity Tariff: Price the Monthly Grid Import Peak",
+          "hsem_capacity_tariff_per_kw_year": "Capacity Tariff per kW and Year",
+          "hsem_capacity_tariff_min_billable_kw": "Minimum Billable Capacity (kW)",
+          "hsem_capacity_tariff_margin_kw": "Capacity Tariff Safety Margin (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Monthly Grid Import Peak Sensor (optional)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Select the sensor that provides import electricity prices (e.g. Strømligning, Energi Data Service, Nordpool, Amber Electric). Use the price you pay: tariffs, fees and VAT included.",
@@ -182,7 +189,12 @@
           "hsem_export_electricity_min_price": "Per-slot floor for intentional battery-to-grid export. Below this price HSEM will not force the battery to discharge into the grid — the battery still serves house load normally, and reaching the threshold does not auto-trigger export. This does not block PV export: surplus solar continues to export at any non-negative price. Only a negative export price causes HSEM to block all grid export, since exporting would then cost money.",
           "hsem_export_fee_per_kwh": "Retailer margin and balancing fees subtracted from the raw export price before HSEM decides whether exporting is profitable (issue #925). If your net export revenue is lower than the market price shown by your price sensor, set this to your total per-kWh fee. When the net price (market price minus this fee) goes negative, HSEM physically curtails PV export instead of exporting at a loss. Set to 0 if your export price sensor already reflects net revenue.",
           "hsem_curtail_pv_below_export_min_price": "When enabled, physically blocks all grid export (the same limit used for negative prices) whenever the export price drops below the minimum export price above, even if it is still non-negative. When disabled (default), surplus PV keeps exporting up to the configured grid export limit for any non-negative price (issue #767); only battery-to-grid export is gated by the minimum price.",
-          "hsem_electricity_price_update_interval": "How often your price sensor provides new data (15, 30, or 60 minutes)."
+          "hsem_electricity_price_update_interval": "How often your price sensor provides new data (15, 30, or 60 minutes).",
+          "hsem_capacity_tariff_enabled": "For grid tariffs that bill the highest average grid import power of a calendar month, such as the Flemish capacity tariff. When enabled, the optimiser counts what a higher monthly peak costs and raises the peak only when cheaper energy pays for it: it spreads grid charging over more intervals and discharges the battery through forecast load peaks. Planning only: HSEM does not react to a load peak inside an interval. Set the electricity price update interval to the interval your meter measures the peak over (15 minutes in Flanders). Default: off.",
+          "hsem_capacity_tariff_per_kw_year": "What one kW of monthly peak costs per year, in the same currency and with the same taxes as your price sensor, as on your grid operator's tariff sheet. One month's peak is billed a twelfth of it. If your tariff is quoted per kW and month, multiply it by 12. Must be above 0 when the capacity tariff is enabled.",
+          "hsem_capacity_tariff_min_billable_kw": "Capacity you are billed for whatever your peak is (2.5 kW in Flanders). Grid import up to this level adds no cost. Raise it to the peak you accept every month anyway, for example 3.5 kW, and the planner uses that level freely. Default: 2.5 kW.",
+          "hsem_capacity_tariff_margin_kw": "The planner keeps planned grid import this far below the billable peak at no cost, as room for load the forecast does not show. 0 plans right up to the peak. Default: 0.2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Optional—your meter's highest average grid import of the current month (W or kW), for example the HomeWizard P1 sensor 'Peak demand current month'. With it, import up to a peak already set this month adds no cost. Without it, every month counts from the minimum billable capacity."
         },
         "description": "Configure your electricity price sensors for import and export pricing.",
         "title": "Electricity Prices"
@@ -616,6 +628,8 @@
       "too_many_economics_deadlines": "Enter at most 3 different times of day.",
       "house_power_required": "Select a house consumption sensor, or set the inverter and power meter active power so HSEM can derive the house load.",
       "house_load_needs_inverter_1": "Set the first inverter's active power before the second inverter's.",
+      "capacity_tariff_out_of_range": "Enter a value inside the range of this field.",
+      "capacity_tariff_price_required": "Enter the capacity tariff per kW and year, or turn the capacity tariff off.",
       "tls_cert_key_pair_required": "Set both the server certificate and the server key path, or leave both empty.",
       "tls_file_not_found": "File not found or not readable.",
       "tls_cert_key_mismatch": "The server certificate and key could not be loaded together. Check that both are PEM files and that the key belongs to the certificate.",
@@ -748,7 +762,12 @@
           "hsem_export_electricity_min_price": "Export Minimum Price Required",
           "hsem_export_fee_per_kwh": "Export Fee Per kWh",
           "hsem_curtail_pv_below_export_min_price": "Curtail PV Export Below Minimum Price",
-          "hsem_electricity_price_update_interval": "Electricity Price Update Interval (minutes)"
+          "hsem_electricity_price_update_interval": "Electricity Price Update Interval (minutes)",
+          "hsem_capacity_tariff_enabled": "Capacity Tariff: Price the Monthly Grid Import Peak",
+          "hsem_capacity_tariff_per_kw_year": "Capacity Tariff per kW and Year",
+          "hsem_capacity_tariff_min_billable_kw": "Minimum Billable Capacity (kW)",
+          "hsem_capacity_tariff_margin_kw": "Capacity Tariff Safety Margin (kW)",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Monthly Grid Import Peak Sensor (optional)"
         },
         "data_description": {
           "hsem_import_electricity_price_sensor": "Select the sensor that provides import electricity prices (e.g. Strømligning, Energi Data Service, Nordpool, Amber Electric). Use the price you pay: tariffs, fees and VAT included.",
@@ -758,7 +777,12 @@
           "hsem_export_electricity_min_price": "Per-slot floor for intentional battery-to-grid export. Below this price HSEM will not force the battery to discharge into the grid — the battery still serves house load normally, and reaching the threshold does not auto-trigger export. This does not block PV export: surplus solar continues to export at any non-negative price. Only a negative export price causes HSEM to block all grid export, since exporting would then cost money.",
           "hsem_export_fee_per_kwh": "Retailer margin and balancing fees subtracted from the raw export price before HSEM decides whether exporting is profitable (issue #925). If your net export revenue is lower than the market price shown by your price sensor, set this to your total per-kWh fee. When the net price (market price minus this fee) goes negative, HSEM physically curtails PV export instead of exporting at a loss. Set to 0 if your export price sensor already reflects net revenue.",
           "hsem_curtail_pv_below_export_min_price": "When enabled, physically blocks all grid export (the same limit used for negative prices) whenever the export price drops below the minimum export price above, even if it is still non-negative. When disabled (default), surplus PV keeps exporting up to the configured grid export limit for any non-negative price (issue #767); only battery-to-grid export is gated by the minimum price.",
-          "hsem_electricity_price_update_interval": "How often your price sensor provides new data (15, 30, or 60 minutes)."
+          "hsem_electricity_price_update_interval": "How often your price sensor provides new data (15, 30, or 60 minutes).",
+          "hsem_capacity_tariff_enabled": "For grid tariffs that bill the highest average grid import power of a calendar month, such as the Flemish capacity tariff. When enabled, the optimiser counts what a higher monthly peak costs and raises the peak only when cheaper energy pays for it: it spreads grid charging over more intervals and discharges the battery through forecast load peaks. Planning only: HSEM does not react to a load peak inside an interval. Set the electricity price update interval to the interval your meter measures the peak over (15 minutes in Flanders). Default: off.",
+          "hsem_capacity_tariff_per_kw_year": "What one kW of monthly peak costs per year, in the same currency and with the same taxes as your price sensor, as on your grid operator's tariff sheet. One month's peak is billed a twelfth of it. If your tariff is quoted per kW and month, multiply it by 12. Must be above 0 when the capacity tariff is enabled.",
+          "hsem_capacity_tariff_min_billable_kw": "Capacity you are billed for whatever your peak is (2.5 kW in Flanders). Grid import up to this level adds no cost. Raise it to the peak you accept every month anyway, for example 3.5 kW, and the planner uses that level freely. Default: 2.5 kW.",
+          "hsem_capacity_tariff_margin_kw": "The planner keeps planned grid import this far below the billable peak at no cost, as room for load the forecast does not show. 0 plans right up to the peak. Default: 0.2 kW.",
+          "hsem_capacity_tariff_monthly_peak_sensor": "Optional—your meter's highest average grid import of the current month (W or kW), for example the HomeWizard P1 sensor 'Peak demand current month'. With it, import up to a peak already set this month adds no cost. Without it, every month counts from the minimum billable capacity."
         },
         "description": "Configure your electricity price sensors for import and export pricing.",
         "title": "Electricity Prices"

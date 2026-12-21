@@ -48,6 +48,11 @@ Selector-only terms (added on top of ``total_cost`` to produce ``score``):
 8. **Battery target penalty** — the house-battery target shortfall at the
    next target occurrence priced at ``P`` (issue #1109), undiscounted, the
    same slack price the MILP stage-2 solve uses.  Zero when disabled.
+9. **Capacity tariff cost** — the tariff of each kW by which the plan raises
+   a calendar month's grid import peak above its free level (issue #1535),
+   undiscounted, the same term as the MILP objective's.  Money billed per
+   month, reported on its own and kept out of ``total_cost``.  Zero when
+   disabled.
 
 All monetary values are in the caller's local currency.
 
@@ -78,6 +83,7 @@ from datetime import datetime
 
 from custom_components.hsem.models.planned_slot import PlannedSlot
 from custom_components.hsem.planner.battery_target import battery_target_penalty
+from custom_components.hsem.planner.capacity_tariff import capacity_tariff_cost
 from custom_components.hsem.planner.cost_helpers import (
     _resolve_cycle_cost,
     charge_timing_cost,
@@ -414,6 +420,9 @@ def score_plan(
     # 9. Pre-peak load reserve the plan does not hold (issue #1361): the
     #    same slack the MILP prices, selector-only and undiscounted.
     reserve_penalty = load_reserve_penalty(slots, weights.load_reserve)
+    # 10. Capacity tariff (issue #1535): what the plan adds to each month's
+    #     grid import peak, priced once and undiscounted like the MILP term.
+    peak_cost = capacity_tariff_cost(slots, weights.capacity_tariff, now)
 
     # ``score`` is the selector objective.  It uses discounted values when
     # time_discount_rate < 1.0 so that uncertain distant savings are weighted
@@ -431,6 +440,7 @@ def score_plan(
             + terminal_soc_value_total
             + target_penalty
             + reserve_penalty
+            + peak_cost
         )
     else:
         score = (
@@ -440,6 +450,7 @@ def score_plan(
             + terminal_soc_value_total
             + target_penalty
             + reserve_penalty
+            + peak_cost
         )
 
     score_rounded = round(score, 6)
@@ -455,6 +466,7 @@ def score_plan(
         charge_timing_bias=round(charge_timing_total, 6),
         battery_target_penalty=round(target_penalty, 6),
         load_reserve_penalty=round(reserve_penalty, 6),
+        capacity_tariff_cost=round(peak_cost, 6),
         total_cost=round(total_cost, 6),
         score=score_rounded,
         # ``total`` is a deprecated alias for ``score`` (issue #413).

@@ -20,6 +20,7 @@ from custom_components.hsem.planner.milp._battery_target_rows import (
 from custom_components.hsem.planner.milp._layout import (
     ABOVE_CUTOFF_KWH_BLOCK,
     ABOVE_CUTOFF_MODE_BLOCK,
+    CAPACITY_PEAK_BLOCK,
     LOAD_RESERVE_SLACK_BLOCK,
     Bound,
     MilpBoundsBuilder,
@@ -159,6 +160,8 @@ def build_bounds(
     if column_layout.has(ABOVE_CUTOFF_MODE_BLOCK):
         bounds_builder.fill(ABOVE_CUTOFF_KWH_BLOCK, unbounded)
         bounds_builder.fill(ABOVE_CUTOFF_MODE_BLOCK, (0.0, 1.0))
+    if column_layout.has(CAPACITY_PEAK_BLOCK):  # issue #1535
+        bounds_builder.fill(CAPACITY_PEAK_BLOCK, unbounded)
 
     if ev_amp_plan is not None:
         from custom_components.hsem.planner.milp._ev_amp_lattice import (

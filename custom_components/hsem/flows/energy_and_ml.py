@@ -24,7 +24,11 @@ from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.selector import selector
 
-from custom_components.hsem.utils.misc import get_config_value, optional_entity_id
+from custom_components.hsem.utils.misc import (
+    get_config_value,
+    optional_entity_id,
+    suggested_entity,
+)
 from custom_components.hsem.utils.schema import vol
 
 #: Optional entities of this step that can be emptied again.  The form
@@ -35,16 +39,6 @@ CLEARABLE_ENTITY_KEYS = (
     "hsem_external_load_forecast_entity",
     "hsem_external_load_power_entity",
 )
-
-
-def _suggested(config_entry: ConfigEntry | None, key: str) -> dict[str, str] | None:
-    """Return the saved entity as a suggestion, so the field can be emptied.
-
-    Unset, the option is ``vol.UNDEFINED``, which Home Assistant cannot send
-    to the frontend: the suggestion is left out then.
-    """
-    entity_id = optional_entity_id(get_config_value(config_entry, key))
-    return {"suggested_value": entity_id} if entity_id else None
 
 
 async def get_energy_and_ml_step_schema(  # NOSONAR
@@ -78,7 +72,9 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
             # monthly AC-side round-trip loss uses it (issue #1450).
             vol.Optional(
                 "hsem_battery_ac_power_entity",
-                description=_suggested(config_entry, "hsem_battery_ac_power_entity"),
+                description=suggested_entity(
+                    config_entry, "hsem_battery_ac_power_entity"
+                ),
             ): selector({"entity": {"domain": "sensor"}}),
             # --- ML consumption prediction ---
             vol.Required(
@@ -155,13 +151,15 @@ async def get_energy_and_ml_step_schema(  # NOSONAR
             # --- External load forecast (issue #1524), optional and clearable ---
             vol.Optional(
                 "hsem_external_load_forecast_entity",
-                description=_suggested(
+                description=suggested_entity(
                     config_entry, "hsem_external_load_forecast_entity"
                 ),
             ): selector({"entity": {"domain": "sensor"}}),
             vol.Optional(
                 "hsem_external_load_power_entity",
-                description=_suggested(config_entry, "hsem_external_load_power_entity"),
+                description=suggested_entity(
+                    config_entry, "hsem_external_load_power_entity"
+                ),
             ): selector(
                 {
                     "entity": {

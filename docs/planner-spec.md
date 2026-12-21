@@ -3283,6 +3283,101 @@ slot_hours` (within solver tolerance) when the cap is active.
   cap (export-destined discharge gains nothing once `ge[t]` is at its
   bound).
 
+### Capacity tariff (monthly grid import peak — issue #1535)
+
+Some grid operators bill the highest average grid import power of a calendar
+month on top of the energy. The Flemish capacity tariff is one: the meter
+averages the import over fixed quarter hours, the highest quarter hour of a
+month is that month's peak, and a minimum capacity (2.5 kW) is billed whatever
+the peak. A peak costs once: import up to the month's billable peak so far
+adds nothing, and every kW above it adds the tariff of one month.
+
+The feature is opt-in (`PlannerInput.capacity_tariff_enabled`, default off).
+`resolve_capacity_tariff()` (`planner/capacity_tariff.py`) turns the input
+into a `CapacityTariffSpec` once per run. It returns `None`, and the model is
+the one of every other section, when the option is off, the tariff is zero,
+negative or not finite, or no slot lies in the future.
+
+```text
+price_per_kw = capacity_tariff_per_kw_year / 12
+billable[k]  = max(measured_peak[k], capacity_tariff_min_billable_kw)
+F[k]         = max(billable[k] − capacity_tariff_margin_kw, 0)
+```
+
+- `k` is a calendar month with a future slot, counted in the time zone of the
+  planner's `now`. A slot belongs to the month of its start.
+- `measured_peak[k]` is `capacity_tariff_month_peak_kw` for the month that
+  contains `now`. A later month of the horizon has no measured peak and starts
+  again at the minimum billable capacity. So does the running month when no
+  peak sensor is configured or it has had no usable state.
+- `F[k]`, the free import level, is the average import power of a slot that
+  adds no cost. The margin is room for load the forecast does not show.
+
+With a spec the model gets one block, `capacity_peak_excess`, with one column
+`x[k] ≥ 0` (kW, no upper bound) per month, and one row per future slot `t` of
+month `k`, with `h[t]` the slot's width in hours:
+
+```text
+gi[t] − h[t] · x[k] ≤ F[k] · h[t]
+```
+
+`x[k]` is the amount by which the plan's highest slot import of the month lies
+above the free level. Its objective coefficient is `price_per_kw`,
+undiscounted: the bill does not depend on when in the month the peak is set.
+
+- Import up to `F[k]` is planned as before.
+- Above it the solver raises the month's peak only when cheaper energy pays
+  for the tariff. It spreads grid charging over more slots, and it discharges
+  the battery through a forecast load peak when that costs less than the peak.
+- A slot the house load alone carries above `F[k]` is feasible: `x[k]` has no
+  upper bound and no row is hard. Once such a slot sets `x[k]`, every other
+  slot of the month may import up to the same level at no further cost.
+
+The selector prices the same thing for every candidate, see
+[Capacity tariff cost](#capacity-tariff-cost-issue-1535). The summary of the
+finished plan is `PlannerOutput.capacity_tariff` and
+`PlanExplanation.capacity_tariff` (`null` when off): `price_per_kw`, `cost`,
+and per month `month` (`YYYY-MM`), `measured_peak_kw`, `billable_peak_kw`,
+`free_import_kw`, `planned_peak_kw`, `added_peak_kw` and `cost`.
+
+#### Where the measured peak comes from
+
+`utils/capacity_tariff.py::read_month_peak_kw()` reads the optional peak
+sensor (`hsem_capacity_tariff_monthly_peak_sensor`, W or kW, normalized to
+kW) once per cycle. `MonthPeakMemory` keeps the last reading of the running
+month, so a meter that drops out does not make the planner forget a peak it
+has read. The newest reading replaces the old one, higher or lower. The memory
+is cleared when the month changes and is lost when Home Assistant restarts.
+
+#### Limits
+
+- This is planning. Nothing watches the running quarter hour and nothing
+  reacts when the house draws more than forecast. A load the forecast does
+  not show can still set a peak.
+- A slot's average import equals the meter's quarter-hour average only with a
+  15-minute planner interval. With 30 or 60 minutes a slot inside the free
+  level can hold a quarter hour above it.
+- The running slot is planned as a whole slot. Import of the part that has
+  passed is not read from the meter.
+- Without a peak sensor the plan does not know a peak already set this month
+  and keeps avoiding import the bill no longer charges for.
+- The term prices the peak of each month once. A tariff billed on the average
+  of twelve monthly peaks is that sum, month by month. Other billing rules
+  are not modelled.
+
+#### Invariants for tests
+
+- Off, a zero tariff, or no future slot declares no block and no row, and
+  every candidate's `capacity_tariff_cost` is `0.0`.
+- With the tariff on, a plan whose every future slot imports at most
+  `F[k] · h[t]` has `capacity_tariff_cost == 0`.
+- The measured peak raises `F[k]` only for the month that contains `now`.
+- The cost of a month is `price_per_kw` times the highest excess of one
+  slot, not the sum over slots.
+- `capacity_tariff_cost` is part of `score` and never of `total_cost`, and
+  `winner.score == output.plan_cost.score` holds with the tariff on.
+- Energy balance and SoC bounds hold in every slot with the tariff on.
+
 ## Cost function
 
 The cost function returns **two distinct aggregates** for every plan
@@ -3313,6 +3408,7 @@ score
 + battery_target_penalty
 + load_reserve_penalty
 + charge_timing_bias
++ capacity_tariff_cost
 ```
 
 Where:
@@ -3334,6 +3430,10 @@ Where:
 - `charge_timing_bias` is **selector-only**, zero without a time discount
   (issue #1420) and zero for a charge in a slot without PV surplus (issue
   #1439). See _Charge timing_ under _MILP decision priority_.
+- `capacity_tariff_cost` is zero unless the opt-in capacity tariff is on
+  (issue #1535). It is money on the grid operator's bill, but it is billed per
+  month and not per horizon, so it is kept out of `total_cost`. See
+  [Capacity tariff cost](#capacity-tariff-cost-issue-1535).
 
 The implementation exposes both numbers on `PlanCostBreakdown` together with
 a deprecated `total` alias that equals `score` (kept so older code and tests
@@ -3617,6 +3717,25 @@ shortfall below `1e-3` kWh is ignored. The term is computed for every
 candidate and is zero when the option is off or no reserve is applied. See
 [Load-forecast uncertainty reserve](#load-forecast-uncertainty-reserve-issue-1361).
 
+### Capacity tariff cost (issue #1535)
+
+With the opt-in capacity tariff on, `score` gains `capacity_tariff_cost`: per
+calendar month of the horizon, the highest import of one future slot above the
+month's free level, priced once, undiscounted.
+
+```text
+capacity_tariff_cost = price_per_kw × Σ_k max_t( (grid_import_kwh[t] − F[k]·h[t]) / h[t], 0 )
+```
+
+`t` runs over the future slots of month `k`. A slot whose import lies less
+than `0.01` kWh above the free level is ignored: published flows are rounded
+to 3 decimals, a slot's grid import follows from its rounded battery flows,
+and a battery that runs empty takes the rounding of the slots before it in
+its last discharge, so a plan the solver held at the free level is published
+a few Wh above it. The term is computed for every candidate and is zero when
+the tariff is off. See
+[Capacity tariff](#capacity-tariff-monthly-grid-import-peak--issue-1535).
+
 ### Invariants for tests
 
 - `total_cost` must equal
@@ -3627,7 +3746,7 @@ candidate and is zero when the option is off or no reserve is applied. See
 - `score` must equal
   `total_cost + soc_penalty + grid_limit_penalty + terminal_soc_value
 
-* battery_target_penalty + load_reserve_penalty` exactly.
+* battery_target_penalty + load_reserve_penalty + capacity_tariff_cost` exactly.
 
 - Recommendation labels such as `batteries_charge_grid` must not incur a
   separate synthetic override cost; their economics are already represented
