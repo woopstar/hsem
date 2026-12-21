@@ -1,9 +1,10 @@
 """Cycle-neutral terminal-SoC term and its end value ``V`` (issue #1138).
 
 The MILP objective and ``score_plan`` value net stored energy at one end
-value ``V``: ``c_obj[ec] −= V`` and ``c_obj[ed] += V``, undiscounted, so the
-horizon total is ``−V × (E_end − E_0)``.  A cycle inside the horizon that
-leaves the end energy unchanged adds exactly zero, whatever the slot prices.
+value ``V``: ``c_obj[ec] −= w × V`` and ``c_obj[ed] += w × V``, with ``w`` the
+time discount of the horizon end (issue #1542), so the horizon total is
+``−w × V × (E_end − E_0)``.  A cycle inside the horizon that leaves the end
+energy unchanged adds exactly zero, whatever the slot prices.
 The per-slot premiums this replaced (#638/#655, #694, #592) did not cancel
 across a cycle (issue #1118).
 
@@ -37,6 +38,14 @@ _ETA = 0.98
 _CYCLE_COST = 0.093
 _PEAK = 3.40
 _USE_VALUE = 0.9 * (_ETA * _PEAK - _CYCLE_COST)  # 2.9151
+_RATE = 0.995
+#: Every plan below is scored one second before its first slot.
+_LEAD_HOURS = 1.0 / 3600.0
+
+
+def _end_weight(hours: int) -> float:
+    """Return the time discount of the end of an *hours*-long horizon."""
+    return float(_RATE ** (hours + _LEAD_HOURS))
 
 
 def _slot(
@@ -93,7 +102,7 @@ class TestTerminalSocValue:
 
 
 class TestMilpObjectiveIsCycleNeutral:
-    """The objective's terminal coefficients are one undiscounted ``±V``."""
+    """The objective's terminal coefficients are one ``±V`` for every slot."""
 
     _PRICES = (0.20, 2.06, 1.644, 3.40, -0.05)
     _V = 1.7706
@@ -124,19 +133,21 @@ class TestMilpObjectiveIsCycleNeutral:
             100.0,
             _CYCLE_COST,
             _ETA,
-            0.995,  # discounting applies to money, never to the terminal term
+            _RATE,  # the term takes the discount of the horizon end
             end_value,
             False,
         )
         return c_obj, m
 
-    def test_terminal_coefficients_are_uniform_and_undiscounted(self) -> None:
+    def test_terminal_coefficients_are_uniform(self) -> None:
+        """One weight for every slot: the discount of the horizon end (#1542)."""
         with_term, m = self._objective(self._V)
         without, _ = self._objective(None)
         delta = with_term - without
+        weighed = self._V * _end_weight(m)
 
-        assert delta[:m] == pytest.approx([-self._V] * m)  # ec: credit
-        assert delta[m : 2 * m] == pytest.approx([self._V] * m)  # ed: penalty
+        assert delta[:m] == pytest.approx([-weighed] * m)  # ec: credit
+        assert delta[m : 2 * m] == pytest.approx([weighed] * m)  # ed: penalty
         assert delta[2 * m :] == pytest.approx([0.0] * (7 * m))
 
     @pytest.mark.parametrize(
@@ -166,7 +177,9 @@ class TestMilpObjectiveIsCycleNeutral:
         x = np.zeros(9 * m)
         x[0], x[1], x[m + 3] = 3.0, 1.0, 1.5  # E_end − E_0 = 2.5
 
-        assert float((with_term - without) @ x) == pytest.approx(-2.5 * self._V)
+        assert float((with_term - without) @ x) == pytest.approx(
+            -2.5 * self._V * _end_weight(m)
+        )
 
 
 class TestScorePlanIsCycleNeutral:
@@ -199,7 +212,7 @@ class TestScorePlanIsCycleNeutral:
 
     def test_net_gain_is_credited_at_v(self) -> None:
         assert self._score({0: (3.0, 0.0), 3: (0.0, 1.0)}) == pytest.approx(
-            -2.0 * 1.7706
+            -2.0 * 1.7706 * _end_weight(4), abs=1e-6
         )
 
 

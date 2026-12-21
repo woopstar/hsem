@@ -1176,7 +1176,8 @@ def test_off_path_equals_the_plan_recorded_from_main(
     """The cost and every slot match what ``origin/main`` planned.
 
     The fixture was recorded from ``origin/main`` before this feature, from
-    the same corpus cycles.  With the reserve off, and with it on but without
+    the same corpus cycles, and recorded again for issue #1542, which changed
+    the plan of every path.  With the reserve off, and with it on but without
     a load error history (a fresh tracker), the plan must be that plan.
     """
     golden = _GOLDEN["cycles"][name]
