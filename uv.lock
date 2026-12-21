@@ -1206,12 +1206,12 @@ dev = [
     { name = "pytest-socket", specifier = "==0.8.1" },
     { name = "pytest-timeout", specifier = "==2.4.0" },
     { name = "ruff", specifier = "==0.17.7" },
-    { name = "skylos", specifier = "==5.12.0" },
+    { name = "skylos", specifier = "==5.12.2" },
     { name = "vulture", specifier = "==2.16" },
 ]
 lint = [
     { name = "ruff", specifier = "==0.17.7" },
-    { name = "skylos", specifier = "==5.12.0" },
+    { name = "skylos", specifier = "==5.12.2" },
 ]
 test = [
     { name = "diff-cover", specifier = "==12.0.0" },
@@ -2777,7 +2777,7 @@ wheels = [
 
 [[package]]
 name = "skylos"
-version = "5.12.0"
+version = "5.12.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ca9" },
@@ -2804,15 +2804,15 @@ dependencies = [
     { name = "tree-sitter-swift" },
     { name = "tree-sitter-typescript" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b2/be/7d94df34593dd31f4b3ba872f65d8f41cf9a75597f58597ad60b3cb66a6f/skylos-5.12.0.tar.gz", hash = "sha256:867bf460e52e0c8a006488a14b1b9c67e11f0a5ddafea2fb4d4502664886a402", size = 9163932, upload-time = "2026-12-11T23:48:30.449Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e7/47/084c9cf8cd45c53462649b1e961ab6dbbe1bfc31a205161595ef49951a29/skylos-5.12.2.tar.gz", hash = "sha256:1267c78c2531b08b7e8728b6eaada0810121e48c390eb36f4d452fb21f609b24", size = 9956888, upload-time = "2026-12-16T03:42:37.725Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/ed/47fac26690cbeeb92604ae620bcfcaebf895a820ad1ffb3614104011b64d/skylos-5.12.0-py3-none-any.whl", hash = "sha256:0b42da520d8d60fd0ece3aa69ed86e9722d1da2a0d2a451446d8d5d2fea3892b", size = 6371567, upload-time = "2026-12-11T23:48:12.821Z" },
-    { url = "https://files.pythonhosted.org/packages/09/ec/2b74ce2bf5e77f07b900207481839e66e2931dcf09ff98cfe11c5fe5d4c7/skylos-5.12.0-py3-none-macosx_12_0_arm64.whl", hash = "sha256:34085337dc7d6dbc49c791c17425e4ab9eea250b351b892b069e53724631efb7", size = 8596522, upload-time = "2026-12-11T23:48:15.068Z" },
-    { url = "https://files.pythonhosted.org/packages/a2/85/ba5c7d96d762db2f7be5f697573469f4f433d021ee9b0713cc867251e6c8/skylos-5.12.0-py3-none-macosx_12_0_x86_64.whl", hash = "sha256:13df8c14f1b7993d9f0d7dcb12f9728edc56a4b22339fb7479d635a7ef854b10", size = 8813046, upload-time = "2026-12-11T23:48:17.927Z" },
-    { url = "https://files.pythonhosted.org/packages/37/cb/08dd09c001f8abf09e009a6d38d3a538e861e4d43ee3e2313e323f4a47fb/skylos-5.12.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:238340b47d2b6b1616c99dbb9e38a25abac4b4c357de109dd9e484340659ce05", size = 8549113, upload-time = "2026-12-11T23:48:20.797Z" },
-    { url = "https://files.pythonhosted.org/packages/89/d6/684455aec1e701b41ed8a1936f919908d12f84cafd79b0a88face5dbc1c4/skylos-5.12.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:9fa82e67b528b1d85598f2a37f2e7bb5ca442f58970d52162384f9aefd2ad580", size = 8810303, upload-time = "2026-12-11T23:48:23.089Z" },
-    { url = "https://files.pythonhosted.org/packages/f3/2c/138726c54576be6a5cb763c624ba42a85fd4bfe26e3515922391bb373e21/skylos-5.12.0-py3-none-win_amd64.whl", hash = "sha256:732bd246201ea45907a59915eb0f4fa2f410da0b1a8a3bd1a3261720c1531614", size = 8872336, upload-time = "2026-12-11T23:48:25.628Z" },
-    { url = "https://files.pythonhosted.org/packages/d0/7e/b2b3f4fae1dd9fa89dcbf2b804f539ff4a7b16a094aa4c2ba92d1828050b/skylos-5.12.0-py3-none-win_arm64.whl", hash = "sha256:beac14bd7c72f976de73b867ca53c713072a7a7fea0e0f3a47d5758339c60fa8", size = 8582710, upload-time = "2026-12-11T23:48:28.046Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/6b/522002684c2a8ebbd97b683502d917c30cb037580ef7e9e5e4ec45e16b95/skylos-5.12.2-py3-none-any.whl", hash = "sha256:f85060dd2c341f34a08bb0b1d0fe01e946459da38288eb7c9ceed8b204d9fd4d", size = 7028424, upload-time = "2026-12-16T03:42:19.017Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/64/56b5e3d511d6fe89fabbbcd473ba0d1ed8c9b67a412c6e02b4cab96b1400/skylos-5.12.2-py3-none-macosx_12_0_arm64.whl", hash = "sha256:4dd82290a53a7b312a2e3f60c06aeee224d454888e71406f7e7e05452ba3e1e0", size = 9416986, upload-time = "2026-12-16T03:42:21.324Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/79/3e64bada5e655c8f53555c4522560419ae1745c75265260d648e8727db0b/skylos-5.12.2-py3-none-macosx_12_0_x86_64.whl", hash = "sha256:3ffc943f22195f5844ed59111c16dbe0d6be4cf0cb67c1982763f30561208811", size = 9650597, upload-time = "2026-12-16T03:42:23.903Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/b6/82fa713b69086a0cbc874e298c4163ba2264904d77449f5da04e37750d2c/skylos-5.12.2-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:23fa2483f045547ccde59cd040fe3b0c752930692f41fb5bd08714cae89598d5", size = 9364375, upload-time = "2026-12-16T03:42:26.603Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/87/801168f015aeb41c1388a51fd9b62ba17119e2156a6fd023a042aec50f25/skylos-5.12.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:08a4f3d20100405c9ba584172fcc812f4ff629f76cc21fdd8b9d9b12449fca61", size = 9643699, upload-time = "2026-12-16T03:42:29.254Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/ac/75328ccbc2c46a34fa683c87e16d515f02a63f2c956645c84dcbe4f3399b/skylos-5.12.2-py3-none-win_amd64.whl", hash = "sha256:28e6448b9bd97f72060b8a4e7ebc5a54478403948d6e23e5f79d6294706da830", size = 9709366, upload-time = "2026-12-16T03:42:32.224Z" },
+    { url = "https://files.pythonhosted.org/packages/12/ad/ec08663001bf4bcfa13ae0d91b7ac03e086f5f6fe751eeee9c21223d561c/skylos-5.12.2-py3-none-win_arm64.whl", hash = "sha256:71bf53614e7018ed059d94052a49106d44db79cfe12bf93ac2c619e846fb3594", size = 9397719, upload-time = "2026-12-16T03:42:35.068Z" },
 ]
 
 [[package]]
