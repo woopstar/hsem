@@ -119,6 +119,7 @@ def _coordinator_state(
             _settings_replay_history=SettingsReplayHistory(),
             _settings_replay_task=None,
             _settings_replay_cancel=None,
+            _update_lock=asyncio.Lock(),
             _last_planner_input=planner_input_,
         ),
     )
@@ -288,6 +289,26 @@ class TestRecordingCycles:
         rebuilt.assert_not_called()
         kept = coordinator._settings_replay_history.cycles[KEYS[9]]
         assert planner_input_from_json(kept).planner_input.load_error_profile == profile
+
+    @pytest.mark.asyncio
+    async def test_a_failure_to_record_is_logged_and_does_not_raise(
+        self, tmp_path: Path
+    ) -> None:
+        """The cycle goes on to schedule the performance evaluation."""
+        coordinator = _coordinator_state(tmp_path, planner_input(_BUILT))
+
+        with (
+            patch.object(
+                coordinator_settings_replay,
+                "planner_input_to_dict",
+                side_effect=RuntimeError("boom"),
+            ),
+            patch.object(coordinator_settings_replay, "async_log") as log,
+        ):
+            await async_record_cycle(coordinator, coordinator._cfg)
+
+        assert log.call_args.args[0] == "error"
+        assert coordinator._settings_replay_history.cycles == {}
 
     @pytest.mark.asyncio
     async def test_nothing_is_kept_while_the_option_is_off(
@@ -551,6 +572,54 @@ class TestReplay:
             await _finish(coordinator)
 
         assert calls == [DAY]
+
+    @pytest.mark.asyncio
+    async def test_a_result_is_stored_under_the_update_lock(
+        self, tmp_path: Path
+    ) -> None:
+        """While a data import holds the lock, the replay writes nothing."""
+        coordinator = _coordinator_state(tmp_path)
+        _with_cycles(coordinator)
+
+        def fake(request: SettingsReplayRequest, cancelled: Any) -> DayReplay:
+            return _result(request.day)
+
+        with patch.object(coordinator_settings_replay, "replay_day", fake):
+            async with coordinator._update_lock:
+                await start_settings_replay(coordinator, _day_request())
+                task = coordinator._settings_replay_task
+                assert task is not None
+                await asyncio.wait([task], timeout=0.3)
+                assert not task.done()
+                assert coordinator._settings_replay_history.days == {}
+                assert not _history_file(tmp_path).exists()
+            await _finish(coordinator)
+
+        assert list(coordinator._settings_replay_history.days) == [DAY]
+
+    @pytest.mark.asyncio
+    async def test_an_unload_while_the_lock_is_held_discards_the_result(
+        self, tmp_path: Path
+    ) -> None:
+        """The import unloads inside its hold: the waiting replay never writes."""
+        coordinator = _coordinator_state(tmp_path)
+        _with_cycles(coordinator)
+
+        def fake(request: SettingsReplayRequest, cancelled: Any) -> DayReplay:
+            return _result(request.day)
+
+        with patch.object(coordinator_settings_replay, "replay_day", fake):
+            async with coordinator._update_lock:
+                await start_settings_replay(coordinator, _day_request())
+                task = coordinator._settings_replay_task
+                assert task is not None
+                await asyncio.wait([task], timeout=0.3)
+                cancel_settings_replay(coordinator)
+                await asyncio.wait([task])
+
+        assert task.cancelled()
+        assert coordinator._settings_replay_history.days == {}
+        assert not _history_file(tmp_path).exists()
 
     @pytest.mark.asyncio
     async def test_a_replay_that_fails_is_logged_and_leaves_no_day(

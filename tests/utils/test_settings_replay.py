@@ -39,6 +39,7 @@ from custom_components.hsem.planner.hindsight_scoring import (
 from custom_components.hsem.planner.milp_optimizer import is_scipy_available
 from custom_components.hsem.planner.terminal_tail import TERMINAL_TAIL_WEIGHT
 from custom_components.hsem.utils import settings_replay
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from custom_components.hsem.utils.performance_scoring import realized_slots
 from custom_components.hsem.utils.planner_input_codec import planner_input_from_json
 from custom_components.hsem.utils.settings_replay import (
@@ -253,6 +254,73 @@ class TestReplay:
         assert datetime.fromisoformat(planner.inputs[0].now_iso) == KEYS[0]
         # Slots 0-6 are planned from the cycle of hour 6: one run for seven slots.
         assert len(planner.inputs) == 3 * 18
+
+    def test_a_cycle_built_on_another_day_is_not_replayed(
+        self, planner: FakePlanner
+    ) -> None:
+        """Replanned a day later, it would read every forecast one day off."""
+        stale = planner_input_to_dict(planner_input(KEYS[0] - timedelta(minutes=5)))
+
+        result = replay_day(request(cycles={**cycles(), KEYS[0]: stale}))
+
+        assert result is not None
+        assert result.cycles == 23
+        assert len(planner.inputs) == 3 * 23
+
+    def test_a_day_that_starts_inside_a_clock_hour_drops_yesterdays_cycle(
+        self, planner: FakePlanner
+    ) -> None:
+        """At UTC+5:30 the first plan of the day's first UTC hour is yesterday's."""
+        zone = "Asia/Kolkata"
+        shift = timedelta(hours=5, minutes=30)
+        keys = tuple(key - shift for key in KEYS)
+        recorded = {
+            key - shift: replace(slot, start=key - shift)
+            for key, slot in slots().items()
+        }
+        hourly = {
+            hour_key(key): planner_input_to_dict(
+                planner_input(hour_key(key) + timedelta(minutes=2), time_zone=zone)
+            )
+            for key in keys
+        }
+        assert len(hourly) == 24
+
+        result = replay_day(request(keys=keys, slots=recorded, cycles=hourly))
+
+        assert result is not None
+        assert result.reason is None
+        # 18:02 UTC is 23:32 on the day before; the 23 later cycles are the day's.
+        assert result.cycles == 23
+        first = datetime.fromisoformat(planner.inputs[0].now_iso)
+        assert first == keys[0]
+        assert first.astimezone(ZoneInfo(zone)).date().isoformat() == DAY
+
+    def test_the_end_energy_is_counted_from_the_measured_start(
+        self, planner: FakePlanner
+    ) -> None:
+        """A battery read just under its floor is not handed the difference."""
+        low = slots(soc_start_pct=9.0, soc_end_pct=9.0)
+        window = realized_window(
+            realized_slots([low[key] for key in KEYS], SITE),
+            SITE.rated_kwh * 0.09,
+            SITE,
+        )
+        assert window.start_kwh < window.configured.min_stored_kwh
+        cost = sum(LOAD_KWH * price(key.hour) for key in KEYS)
+        oracle = window.oracle(window.start_kwh, time_limit_s=10.0)
+        floor = window.oracle(window.configured.min_stored_kwh, time_limit_s=10.0)
+        assert oracle is not None
+        assert floor is not None
+        assert floor.cost > oracle.cost + 1e-6
+
+        result = replay_day(request(slots=low))
+
+        # The waiting battery ends where the meters started it, not at the floor.
+        assert result is not None
+        assert result.regrets["load_reserve"][VALUE_OFF] == pytest.approx(
+            cost - oracle.cost
+        )
 
     def test_a_slot_the_plan_does_not_cover_leaves_the_battery_idle(
         self, monkeypatch: pytest.MonkeyPatch

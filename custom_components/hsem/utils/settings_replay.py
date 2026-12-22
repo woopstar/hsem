@@ -37,7 +37,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -210,7 +210,10 @@ def _decode_cycles(
     """Return the planner inputs recorded in *hours* that can be replayed.
 
     A cycle that cannot be rebuilt, or that planned in another slot width
-    than the day was recorded in, is left out.
+    than the day was recorded in, is left out.  So is one built on another
+    local day: where the UTC offset is not a whole hour, the first clock hour
+    of a day starts on the day before, and an input replanned on another day
+    than it was built on reads every forecast one day off.
     """
     inputs: dict[datetime, PlannerInput] = {}
     for hour in hours:
@@ -221,7 +224,10 @@ def _decode_cycles(
             inp = planner_input_from_json(raw).planner_input
         except TypeError, ValueError:
             continue
-        if inp.interval_minutes == request.slot_minutes:
+        if inp.interval_minutes != request.slot_minutes:
+            continue
+        built = datetime.fromisoformat(inp.now_iso)
+        if built.astimezone(_zone(inp)).date().isoformat() == request.day:
             inputs[hour] = inp
     return inputs
 
@@ -249,14 +255,16 @@ def _cycle_per_slot(
     return chosen
 
 
+def _zone(inp: PlannerInput) -> tzinfo | None:
+    """Return the zone *inp* was planned in: its site's, else its own offset."""
+    if inp.time_zone:
+        return ZoneInfo(inp.time_zone)
+    return datetime.fromisoformat(inp.now_iso).tzinfo
+
+
 def _local_iso(inp: PlannerInput, start: datetime) -> str:
     """Return *start* as the planner's ``now_iso``, in the input's own zone."""
-    zone = (
-        ZoneInfo(inp.time_zone)
-        if inp.time_zone
-        else datetime.fromisoformat(inp.now_iso).tzinfo
-    )
-    return start.astimezone(zone).isoformat()
+    return start.astimezone(_zone(inp)).isoformat()
 
 
 def _house_net_kwh(slot: PerformanceSlot, net_load_kwh: float) -> float:
@@ -288,7 +296,10 @@ def _run(
     """
     site = request.site
     battery = window.configured
+    # The decisions are made inside the configured limits, the energy is
+    # counted from the measured start: the oracle starts there too.
     stored = min(max(window.start_kwh, battery.min_stored_kwh), battery.max_stored_kwh)
+    outside_kwh = window.start_kwh - stored
     grid_import: list[float] = []
     grid_export: list[float] = []
     planned_from: PlannerInput | None = None
@@ -337,7 +348,7 @@ def _run(
         net = slot.net_load_kwh + charge - discharge
         grid_import.append(max(net, 0.0))
         grid_export.append(max(-net, 0.0))
-    return grid_cost(window.slots, grid_import, grid_export), stored
+    return grid_cost(window.slots, grid_import, grid_export), stored + outside_kwh
 
 
 def _variants(

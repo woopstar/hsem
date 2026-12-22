@@ -62,7 +62,8 @@ MIN_GAIN_SHARE = 0.05
 
 #: Why a setting has no recommendation: too few compared days.
 REASON_NOT_ENOUGH_DAYS = "not_enough_days"
-#: Why the cheaper value is not recommended: the gain is within the noise.
+#: Why the cheaper value is not recommended: the gain is within the noise, or
+#: the current value left nothing to recover.
 REASON_GAIN_BELOW_THRESHOLD = "gain_below_threshold"
 
 #: The sensor's states.
@@ -220,7 +221,9 @@ class SettingsReplayHistory:
         if key in self.cycles:
             return False
         self.cycles[key] = planner_input
-        cutoff = max(self.cycles) - timedelta(hours=RETAIN_CYCLE_HOURS)
+        # Counted from this cycle, not from the newest: one stamped in the
+        # future by a wrong clock must not expire every cycle after it.
+        cutoff = key - timedelta(hours=RETAIN_CYCLE_HOURS)
         for old in [hour for hour in self.cycles if hour < cutoff]:
             del self.cycles[old]
         return True
@@ -379,7 +382,9 @@ def _recommend(
     gain = totals[current] - totals[other]
     if gain <= 1e-9:
         return replace(described, recommended=current)
-    if gain < MIN_GAIN_SHARE * totals[current]:
+    # A share of nothing is no threshold: a current value at or below the
+    # oracle left nothing to recover, whatever the other value scored.
+    if totals[current] <= 1e-9 or gain < MIN_GAIN_SHARE * totals[current]:
         return replace(
             described, recommended=current, reason=REASON_GAIN_BELOW_THRESHOLD
         )

@@ -104,12 +104,30 @@ async def async_record_cycle(
 ) -> None:
     """Keep the latest planner input when its clock hour has none yet.
 
-    The load error history is stored with the input also while the pre-peak
-    reserve is off, so the replay can plan with it switched on.
+    Never raises: the caller goes on to schedule the performance evaluation.
 
     Args:
         coordinator: The running coordinator.
         cfg: The sensor configuration.
+    """
+    try:
+        await _async_record_cycle(coordinator, cfg)
+    except Exception as exc:
+        async_log(
+            "error",
+            "Recording the planner cycle for the settings replay failed: %s: %r",
+            type(exc).__name__,
+            exc,
+        )
+
+
+async def _async_record_cycle(
+    coordinator: CoordinatorSharedState, cfg: SensorConfig
+) -> None:
+    """Keep the latest planner input when its clock hour has none yet.
+
+    The load error history is stored with the input also while the pre-peak
+    reserve is off, so the replay can plan with it switched on.
     """
     history = getattr(coordinator, "_settings_replay_history", None)
     planner_input = coordinator._last_planner_input
@@ -239,7 +257,14 @@ async def _async_replay(
             )
             if result is None:
                 return
-            history.add(result)
+            # Under the update lock, as a cycle's saves are: a data import
+            # holds it while it unloads the integration, which cancels this
+            # task before it can write over the imported file.
+            async with coordinator._update_lock:
+                history.add(result)
+                await persist_all_trackers(
+                    coordinator, only=["_settings_replay_history"]
+                )
             async_log(
                 "info",
                 "Settings replay of %s took %.0f s from %d planner cycle(s): %s",
@@ -248,7 +273,6 @@ async def _async_replay(
                 result.cycles,
                 result.reason or f"{len(result.regrets)} setting(s) compared",
             )
-            await persist_all_trackers(coordinator, only=["_settings_replay_history"])
     except asyncio.CancelledError:
         cancel.set()
         raise

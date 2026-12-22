@@ -870,7 +870,10 @@ which is in the first slot after local midnight. Per value of each setting:
 1. At each recorded hour the planner input of that hour is planned again from
    the start of the hour, with the setting forced to the value and the battery
    the replay has left. An hour without a recorded cycle keeps the plan of the
-   latest earlier one.
+   latest earlier one. A cycle built on another local day is not used: where
+   the UTC offset is not a whole hour, the first plan of a day's first clock
+   hour is yesterday's, and replanned a day later it would read every
+   forecast one day off.
 2. Each slot of the plan is executed against the load, PV and prices the
    meters recorded, with the execution model of Stage 2c.
 3. The run is scored as its **regret**: its grid cost above the oracle that
@@ -899,6 +902,8 @@ days.
   **5 %** of what the current value left on the table over those days.
   Otherwise the current value is recommended, with `gain_below_threshold` when
   the other one was cheaper by less than that.
+- A current value whose summed regret is zero or below left nothing to
+  recover; it is kept, also with `gain_below_threshold`.
 
 HSEM never changes a setting from the result. The automatic change the issue
 lists as an optional second step is not implemented.
@@ -910,6 +915,10 @@ never holds a worker of the pool the live planner uses, and no planner cycle
 waits for it. It stops before its next planner run when the integration
 unloads or Home Assistant stops. A day has 600 seconds: values it does not
 reach are left out of that day. Each oracle solve has 10 seconds.
+
+The replay's planner runs share the processor with the live planner, which
+runs under a wall-clock solver limit. What that costs the live plan on a small
+device is not measured.
 
 On the development machine the recorded day (24 hourly cycles, 15-minute
 slots, three runs) took 13 seconds. It has not been timed on Home Assistant

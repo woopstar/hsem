@@ -154,6 +154,19 @@ class TestRecommendation:
         assert found.estimated_gain_per_day == pytest.approx(0.0)
         assert found.regret_per_day[VALUE_ON] == pytest.approx(2.0 - gain)
 
+    @pytest.mark.parametrize(("off", "on"), [(0.0, -0.001), (-0.02, -0.021)])
+    def test_a_current_value_with_nothing_left_to_recover_is_kept(
+        self, off: float, on: float
+    ) -> None:
+        """A share of a regret that is zero or below is no threshold."""
+        history = _history(*(_day(offset, off, on) for offset in range(1, 10)))
+
+        found = _reserve(history)
+
+        assert found.recommended == VALUE_OFF
+        assert not found.changes
+        assert found.reason == REASON_GAIN_BELOW_THRESHOLD
+
     def test_a_gain_just_above_the_threshold_is_recommended(self) -> None:
         """The threshold is a share of what the current value left on the table."""
         gain = 2.0 * MIN_GAIN_SHARE * 1.1
@@ -329,6 +342,20 @@ class TestCycles:
 
         assert len(history.cycles) == RETAIN_CYCLE_HOURS + 1
         assert min(history.cycles) == _HOUR + timedelta(hours=9)
+
+    def test_a_cycle_stamped_in_the_future_does_not_expire_the_ones_after_it(
+        self,
+    ) -> None:
+        """A clock that was wrong once must not cost every later cycle."""
+        history = SettingsReplayHistory()
+        ahead = _HOUR + timedelta(days=30)
+        history.record_cycle(ahead, {"n": 0})
+
+        assert history.record_cycle(_HOUR, {"n": 1})
+        assert history.record_cycle(_HOUR + timedelta(hours=1), {"n": 2})
+
+        assert sorted(history.cycles) == [_HOUR, _HOUR + timedelta(hours=1), ahead]
+        assert history.has_cycle(_HOUR)
 
     def test_replayed_days_are_bounded(self) -> None:
         """The oldest day goes first."""

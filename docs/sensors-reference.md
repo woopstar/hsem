@@ -1640,17 +1640,17 @@ HSEM never changes a setting from this sensor.
 
 Each entry of `settings`:
 
-| Key                      | Meaning                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| `option`                 | The option that holds the setting, for example `hsem_load_reserve_enabled`                          |
-| `current`                | The value in use now (`on` or `off`)                                                                |
-| `recommended`            | The value to use; equal to `current` when no change is worth making; `null` without 7 compared days |
-| `estimated_gain_per_day` | What `recommended` would have saved per day against `current`; 0 when they are the same             |
-| `days`                   | Compared days behind the figures                                                                    |
-| `days_better`            | Days on which the other value was cheaper                                                           |
-| `days_worse`             | Days on which it was dearer                                                                         |
-| `regret_per_day`         | Per value, the replay's mean cost per day above perfect hindsight                                   |
-| `reason`                 | `not_enough_days`, `gain_below_threshold` (the other value was cheaper by less than 5 %), or `null` |
+| Key                      | Meaning                                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `option`                 | The option that holds the setting, for example `hsem_load_reserve_enabled`                                                                        |
+| `current`                | The value in use now (`on` or `off`)                                                                                                              |
+| `recommended`            | The value to use; equal to `current` when no change is worth making; `null` without 7 compared days                                               |
+| `estimated_gain_per_day` | What `recommended` would have saved per day against `current`; 0 when they are the same                                                           |
+| `days`                   | Compared days behind the figures                                                                                                                  |
+| `days_better`            | Days on which the other value was cheaper                                                                                                         |
+| `days_worse`             | Days on which it was dearer                                                                                                                       |
+| `regret_per_day`         | Per value, the replay's mean cost per day above perfect hindsight                                                                                 |
+| `reason`                 | `not_enough_days`, `gain_below_threshold` (the other value was cheaper by less than 5 %, or the current value left nothing to recover), or `null` |
 
 `regret_per_day` is a replay's cost above the perfect-hindsight oracle that
 ends the day with the same stored energy. Only the difference between two
