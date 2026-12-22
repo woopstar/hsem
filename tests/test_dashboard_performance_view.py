@@ -50,9 +50,8 @@ def _dashboard() -> dict[str, Any]:
 
 
 def _view() -> dict[str, Any]:
-    return next(
-        view for view in _dashboard()["views"] if view["title"] == "Performance"
-    )
+    views: list[dict[str, Any]] = _dashboard()["views"]
+    return next(view for view in views if view["title"] == "Performance")
 
 
 def _cards(card_type: str) -> list[dict[str, Any]]:

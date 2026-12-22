@@ -33,7 +33,7 @@ import ssl
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 from cryptography import x509
@@ -541,12 +541,11 @@ def modern_server_context() -> ssl.SSLContext:
     # pinned one, so the module is used untyped here.
     core_ssl: Any = ha_ssl
     server_context = getattr(core_ssl, "server_context", None)
-    context: ssl.SSLContext
     if server_context is not None:  # Home Assistant >= 2026.11
         context = server_context(core_ssl.SSLProfile.MODERN_V4)
     else:  # Home Assistant 2026.10
         context = core_ssl.server_context_modern()
-    return context
+    return cast("ssl.SSLContext", context)
 
 
 def build_ssl_context(

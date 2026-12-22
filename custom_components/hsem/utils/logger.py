@@ -64,6 +64,7 @@ import logging
 import logging.handlers
 import os
 import queue
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from logging.handlers import QueueHandler, QueueListener
 from typing import cast
@@ -277,7 +278,10 @@ def log_planner(level: str, msg: str, *args: object) -> None:
              positional substitutions.
         *args: Positional arguments for the ``%``-style format template.
     """
-    log_fn = getattr(HSEM_LOGGER, level.lower(), HSEM_LOGGER.debug)
+    log_fn = cast(
+        "Callable[..., None]",
+        getattr(HSEM_LOGGER, level.lower(), HSEM_LOGGER.debug),
+    )
 
     # Offload blocking file I/O to the thread pool executor so that the
     # RotatingFileHandler's synchronous open()/write() does not block the
