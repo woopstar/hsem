@@ -13,7 +13,11 @@ from custom_components.hsem.models import (
     performance_record,
     performance_tracker,
 )
-from custom_components.hsem.utils import efficiency_learner, unknown_reason
+from custom_components.hsem.utils import (
+    battery_runtime,
+    efficiency_learner,
+    unknown_reason,
+)
 from custom_components.hsem.utils.unknown_reason import (
     LOG_LEVELS,
     UNKNOWN_REASONS,
@@ -32,6 +36,7 @@ _MODULES: tuple[ModuleType, ...] = (
     performance_tracker,
     coordinator_performance,
     efficiency_learner,
+    battery_runtime,
     unknown_reason,
 )
 

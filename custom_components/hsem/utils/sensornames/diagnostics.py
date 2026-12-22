@@ -368,6 +368,37 @@ def get_battery_charge_rate_sensor_entity_id() -> str:
     return f"sensor.{s(f'{DOMAIN}_battery_charge_rate_sensor')}"
 
 
+# Battery runtime sensors (issue #1533)
+
+
+def get_battery_lasts_until_sensor_unique_id(entry_id: str) -> str:
+    """Return a unique ID for the battery-lasts-until sensor.
+
+    Args:
+        entry_id (str): The config entry ID for uniqueness across entries.
+    """
+    return f"{DOMAIN}_{entry_id}_battery_lasts_until"
+
+
+def get_battery_lasts_until_sensor_entity_id() -> str:
+    """Return the entity_id for the battery-lasts-until sensor."""
+    return f"sensor.{s(f'{DOMAIN}_battery_lasts_until')}"
+
+
+def get_battery_planned_minimum_sensor_unique_id(entry_id: str) -> str:
+    """Return a unique ID for the planned-minimum-SoC sensor.
+
+    Args:
+        entry_id (str): The config entry ID for uniqueness across entries.
+    """
+    return f"{DOMAIN}_{entry_id}_battery_planned_minimum"
+
+
+def get_battery_planned_minimum_sensor_entity_id() -> str:
+    """Return the entity_id for the planned-minimum-SoC sensor."""
+    return f"sensor.{s(f'{DOMAIN}_battery_planned_minimum')}"
+
+
 # Solar Confidence Sensor
 
 

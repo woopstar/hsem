@@ -115,6 +115,7 @@ cycle are durable; stale generations must not publish.
 | `soc_bounds.py`             | `resolve_soc_bounds_pct()` — planner model origin; dynamic floor capped at live SoC (issue #1094); `reserve_floor_pct()` — reserve kWh to floor SoC (#1221)                                                                                                                                                      |
 | `charge_rate_learner.py`    | Average charge power of each grid charge slot HSEM ran, per battery temperature band; median of the newest samples (issue #1513)                                                                                                                                                                                 |
 | `battery_temperature.py`    | Finds the Huawei Solar BMS temperature entity in the entity registry, even disabled (issue #1513)                                                                                                                                                                                                                |
+| `battery_runtime.py`        | `battery_runtime()` walks the planned slots with forecast load minus PV and no grid until the battery is empty; `planned_minimum()` is the plan's lowest SoC (issue #1533)                                                                                                                                       |
 | `disabled_entities.py`      | One fixable repair issue listing every disabled input entity, kept in step by `EntityAvailabilityTracker`; fix flow in `repairs.py` enables them (issue #1513)                                                                                                                                                   |
 | `charge_power_limit.py`     | Planning max charge power, and the grid charge limit lowered to the learned power while `hsem_batteries_cold_charge_limit_enabled` is on (issue #1513)                                                                                                                                                           |
 | `capacity_learner.py`       | Battery usable capacity auto-detection from BMS readings                                                                                                                                                                                                                                                         |
@@ -3493,3 +3494,24 @@ Opt-in, default off (`hsem_settings_replay_enabled`, **Battery Economics** step)
 - `config_reader.py` is at 29.9 KiB after this option. The next option read there needs room made first.
 
 Tests: `tests/utils/test_settings_replay.py` (engine, plus one real-planner replay of the recorded day), `tests/models/test_settings_replay_history.py`, `tests/test_coordinator_settings_replay.py`, `tests/custom_sensors/test_settings_recommendation_sensor.py` (figures from the real `replay_day` through the coordinator), `tests/test_settings_replay_config.py`, `tests/utils/test_planner_input_codec.py`; the synthetic day lives in `tests/utils/settings_replay_days.py`.
+
+---
+
+## Battery Runtime Sensors: Lasts Until and Planned Minimum (issue #1533)
+
+`sensor.hsem_battery_lasts_until` (timestamp) and `sensor.hsem_battery_planned_minimum` (%), diagnostic, Battery & Energy device. Both are worked out in the sensors from `CoordinatorData.hourly_recommendations` and `coordinator._last_planner_input`, so nothing was added to the coordinator cycle and there is no solver work.
+
+**Rules:**
+
+- `utils/battery_runtime.py` is the only walk (pure, no HA imports). `battery_runtime()` uses load minus PV with **no grid**; `planned_minimum()` reads the plan's `estimated_battery_soc_pct`. They answer different questions and must not be merged.
+- A slot is planned only when its `recommendation` is not `None` (`planned_slots()`). Before `_apply_planner_output` a slot's `solcast_pv_estimate_kwh` still holds the source's **kW** and its SoC is the default, so an unplanned slot must never be walked. The plan ends at the first unplanned slot.
+- A hold without a load forecast labels the slot now and plans nothing (`coordinator_load_hold.py`). The sensors return `no_plan` when `data_quality.load_forecast_ready` is false; without that check the walk would cover one slot and report "lasts past the horizon".
+- House load is `avg_house_consumption_kwh - max(ev_accounted_load_kwh, 0)`. Planned EV charging is left out on purpose.
+- The walk ends before the first slot `ForecastCoverage.has_pv()` rejects: its PV would count as zero.
+- Limits come from `SiteLimits.from_planner_input()` (rated capacity, end-of-discharge and cut-off SoC, power, efficiencies). The dynamic discharge floor is HSEM's policy and is not the walk's floor.
+- The walk runs in UTC and uses `slot_is_future`, `utc_key`, `hours_ahead`, `slot_duration_hours` and `remaining_slot_fraction`; the slot now counts for its remaining part only.
+- "Lasts past the horizon" is `unknown` with the reason `lasts_past_horizon` (kind `waiting`) and the attribute `lasts_at_least_until`. A timestamp sensor has no other honest state for it.
+- The state is rounded down to five minutes (`ROUND_MINUTES`); `hours_remaining`, `hours_until` and `soc_at_horizon_end_pct` are in `_unrecorded_attributes` (issue #1099).
+- Not done: no backup power limit, no partial backup circuits, no margin on the forecast.
+
+Tests: `tests/utils/test_battery_runtime.py` (walk, minimum, the fall-back night on the coordinator's own grid), `tests/custom_sensors/test_battery_runtime_sensors.py` (a whole coordinator cycle with the real populator, `build_planner_input` and `run_planner` feeds both sensors). The cycle test's load stand-in must fill all five `avg_house_consumption_*` fields: the planner reads the four window fields, and with only `avg_house_consumption_kwh` set it plans a house without load.

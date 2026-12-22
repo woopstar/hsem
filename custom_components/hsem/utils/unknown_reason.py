@@ -7,9 +7,10 @@ maps every code to one :class:`UnknownKind` and to a sentence for the log.
 
 The codes are defined where they are set: ``models/energy_round_trip.py``,
 ``models/energy_tracker.py``, ``models/performance_record.py``,
-``models/performance_tracker.py``, ``coordinator_performance.py`` and
-``utils/efficiency_learner.py``.  They are repeated here as strings so this
-module imports none of those, and ``tests/test_unknown_reason.py`` fails
+``models/performance_tracker.py``, ``coordinator_performance.py``,
+``utils/efficiency_learner.py`` and ``utils/battery_runtime.py``.  They are
+repeated here as strings so this module imports none of those, and
+``tests/test_unknown_reason.py`` fails
 when a ``REASON_*`` / ``STATUS_*`` constant there is missing from
 :data:`UNKNOWN_REASONS`, or an entry here has no constant.
 
@@ -198,6 +199,18 @@ UNKNOWN_REASONS: dict[str, UnknownReason] = {
         _FAULT,
         "The measured round trip is outside the plausible range. Check the "
         "battery power, SoC and rated capacity entities.",
+    ),
+    # --- Battery runtime sensors: utils/battery_runtime.py -----------------
+    "no_plan": UnknownReason(_WAITING, "No plan covers the time from now on yet."),
+    "battery_state_unknown": UnknownReason(
+        _ACTION_NEEDED,
+        "The battery's SoC or rated capacity is not read. Check the two entities.",
+    ),
+    # By design: a battery that is not empty at the end of the plan has no
+    # "empty at" time.  The attributes say how far the plan reaches.
+    "lasts_past_horizon": UnknownReason(
+        _WAITING,
+        "The battery is not empty at the end of the plan, so there is no time to show.",
     ),
     # --- Accuracy sensors: this module -------------------------------------
     REASON_NO_FINALISED_SLOTS: UnknownReason(

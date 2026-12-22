@@ -1314,6 +1314,12 @@
       "battery_charge_rate": {
         "name": "Batteriladeeffekt"
       },
+      "battery_lasts_until": {
+        "name": "Batteriet holder til"
+      },
+      "battery_planned_minimum": {
+        "name": "Batteriets planlagte minimum"
+      },
       "ev_charging": {
         "name": "EV opladning aktiv",
         "state": {

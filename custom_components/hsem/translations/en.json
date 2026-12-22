@@ -1377,6 +1377,12 @@
       "battery_charge_rate": {
         "name": "Battery Charge Rate"
       },
+      "battery_lasts_until": {
+        "name": "Battery Lasts Until"
+      },
+      "battery_planned_minimum": {
+        "name": "Battery Planned Minimum"
+      },
       "ocpp_charger_status": {
         "name": "Charger Status"
       },

@@ -1377,6 +1377,12 @@
       "battery_charge_rate": {
         "name": "Batterieladeleistung"
       },
+      "battery_lasts_until": {
+        "name": "Batterie reicht bis"
+      },
+      "battery_planned_minimum": {
+        "name": "Geplantes Batterieminimum"
+      },
       "ocpp_charger_status": {
         "name": "Ladegerät Status"
       },

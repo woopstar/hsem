@@ -409,6 +409,14 @@ class TestClassifyEntityDevice:
                 HSEMDevice.BATTERY_ENERGY,
             ),
             (
+                f"{DOMAIN}_{_ENTRY_ID}_battery_lasts_until",
+                HSEMDevice.BATTERY_ENERGY,
+            ),
+            (
+                f"{DOMAIN}_{_ENTRY_ID}_battery_planned_minimum",
+                HSEMDevice.BATTERY_ENERGY,
+            ),
+            (
                 f"{DOMAIN}_{_ENTRY_ID}_net_consumption_sensor",
                 HSEMDevice.BATTERY_ENERGY,
             ),

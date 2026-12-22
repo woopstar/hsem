@@ -119,6 +119,8 @@ def classify_entity_device(unique_id: str) -> HSEMDevice:
             "effective_discharge_floor_sensor",
             "battery_efficiency_sensor",
             "battery_charge_rate_sensor",
+            "battery_lasts_until",
+            "battery_planned_minimum",
             "net_consumption_sensor",
             "pv_curtailment_sensor",
             "battery_charge_efficiency",
