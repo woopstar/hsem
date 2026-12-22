@@ -115,6 +115,9 @@ from custom_components.hsem.custom_sensors.recommendation_interval_sensor import
 from custom_components.hsem.custom_sensors.savings_sensor import (
     HSEMSavingsSensor,
 )
+from custom_components.hsem.custom_sensors.settings_recommendation_sensor import (
+    HSEMSettingsRecommendationSensor,
+)
 from custom_components.hsem.custom_sensors.solar_confidence_sensor import (
     HSEMSolarConfidenceSensor,
 )
@@ -224,6 +227,11 @@ async def async_setup_entry(  # NOSONAR -- HA platform callback, must be async
     # Performance (KPI) sensors — the last 24 h scored against hindsight.
     performance_sensors = build_performance_sensors(config_entry, coordinator)
 
+    # Settings recommendation — result of the nightly settings replay (#1530).
+    settings_recommendation_sensor = HSEMSettingsRecommendationSensor(
+        config_entry, coordinator
+    )
+
     # Monthly energy sensors — self-sufficiency, cycles, wear, round-trip loss.
     monthly_energy_sensors = build_monthly_energy_sensors(config_entry, coordinator)
 
@@ -276,6 +284,7 @@ async def async_setup_entry(  # NOSONAR -- HA platform callback, must be async
         battery_charge_rate_sensor,
         savings_sensor,
         *performance_sensors,
+        settings_recommendation_sensor,
         *monthly_energy_sensors,
         export_income_sensor,
         import_cost_sensor,

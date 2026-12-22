@@ -18,6 +18,7 @@ The harness is built in stages.
 | **2a — collection + actuals loading** | Can realized outcomes be lined up with the plan?      | **implemented**               |
 | **2b — scoring** (savings + regret)   | Was the day run well, against the best it could be?   | **implemented** (issue #1208) |
 | **2c — attribution**                  | Whose fault when it is not: forecasts or the planner? | **implemented** (issue #1208) |
+| **On the device — settings replay**   | Which value of a setting suits this home's own days?  | **implemented** (issue #1530) |
 
 ---
 
@@ -56,10 +57,13 @@ flowchart LR
 | Module                             | Responsibility                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------ |
 | `tests/backtest/replay.py`         | Rebuild a `PlannerInput` from a dump; report anything it cannot map      |
+| `utils/planner_input_codec.py`     | The decoder behind it, shared with the nightly settings replay           |
 | `tests/backtest/invariants.py`     | Check one `(input, output)` pair against `planner-spec.md`               |
 | `tests/backtest/actuals.py`        | Load realized outcomes and align them to planner slots                   |
 | `tests/backtest/scoring.py`        | Score realized days: cost, regret, savings and capture                   |
 | `tests/backtest/attribution.py`    | Split a day's regret into execution, forecast and planner error          |
+| `planner/replay_execution.py`      | How a planned slot is executed against the real load, shared as above    |
+| `utils/settings_replay.py`         | Replay one day with each value of a planner setting (issue #1530)        |
 | `planner/hindsight_oracle.py`      | Self-consumption baseline and perfect-foresight oracle (no HA imports)   |
 | `planner/hindsight_scoring.py`     | Site limits and the score definitions, shared with the device sensors    |
 | `tests/backtest/conftest.py`       | Corpus discovery, including a private out-of-repo corpus                 |
@@ -78,6 +82,12 @@ flowchart LR
 | `scripts/build_actuals.py`         | Turn an HA history export into an actuals file                           |
 
 ### What the shim has to rebuild
+
+The decoding itself is `utils/planner_input_codec.py::planner_input_from_json`,
+inside the integration since issue #1530 because the
+[nightly settings replay](#the-nightly-settings-replay-on-the-device) rebuilds
+planner inputs with it too. `tests/backtest/replay.py` wraps it and builds the
+`ReplayReport`.
 
 `asdict()` plus JSON flattens three things that do not survive on their own:
 
@@ -808,6 +818,122 @@ Home Assistant's `mcp_server` integration was evaluated for collection and
 rejected: it exposes Assist-oriented tools returning a plain-text snapshot
 rather than raw entity attributes, only for entities exposed to Assist, and
 backtesting needs historical series rather than live polling anyway.
+
+---
+
+## The nightly settings replay (on the device)
+
+Issue [#1530](https://github.com/woopstar/hsem/issues/1530). Some planner
+settings have no obvious right value for a given home. With
+`hsem_settings_replay_enabled` on (**Battery Economics** step, off by default),
+HSEM answers the question from the home's own days: every completed day is
+replayed with each value of each evaluated setting, and
+[`sensor.hsem_settings_recommendation`](sensors-reference.md#settings-recommendation-sensor)
+reports which value would have been cheaper.
+
+It is the Stage 2c replay with one input per hour instead of one per slot, and
+it shares its parts: the decoder (`utils/planner_input_codec.py`), the
+execution model (`planner/replay_execution.py`) and the oracle
+(`planner/hindsight_scoring.py`).
+
+### Which settings are evaluated
+
+| Setting               | Option                             | Values      |
+| --------------------- | ---------------------------------- | ----------- |
+| Load forecast reserve | `hsem_load_reserve_enabled`        | `off`, `on` |
+| Estimated price tail  | `hsem_terminal_price_tail_enabled` | `off`, `on` |
+
+Both are carried whole by the planner input, so the other value is a faithful
+replan of the same input.
+
+The **solar forecast percentile is not evaluated**. A planner input holds the
+forecast of the chosen percentile only, so another percentile cannot be
+replanned from it. Recording all three Solcast estimates per cycle would make
+it possible and is not done.
+
+### What is recorded
+
+The planner input of the first plan of each clock hour, serialised as for
+`hsem.export_diagnostics`. The load error history is stored with it also while
+the reserve is off, so the replay can plan with the reserve switched on. A
+cycle is kept for 50 hours. The file is
+`.storage/hsem_settings_replay.json`; it holds at most 51 cycles (about 24 KB
+each for the inputs of the committed recorded day, at 15-minute slots) and the
+results of the last 60 replayed days, is rewritten once an hour, and is part
+of a backup ([`hsem.export_data`](services-reference.md#13-hsemexport_data)).
+
+### How a day is replayed
+
+The replay of a day starts when the performance evaluation has scored it,
+which is in the first slot after local midnight. Per value of each setting:
+
+1. At each recorded hour the planner input of that hour is planned again from
+   the start of the hour, with the setting forced to the value and the battery
+   the replay has left. An hour without a recorded cycle keeps the plan of the
+   latest earlier one.
+2. Each slot of the plan is executed against the load, PV and prices the
+   meters recorded, with the execution model of Stage 2c.
+3. The run is scored as its **regret**: its grid cost above the oracle that
+   ends the day with the same stored energy
+   ([why](#stored-energy-at-the-end-of-the-day-is-part-of-the-result)).
+
+Runs that plan from equal settings are replayed once. With nothing changed
+during the day, a day is three runs: the recorded settings, and one with each
+setting flipped.
+
+A day is replayed only when the meters cover every slot
+([as for a score](#days-that-cannot-be-scored)) and at least half of its hours
+have a recorded cycle. A day is replayed once and not tried again, also when
+Home Assistant restarts during its replay. A day without a comparison says
+why in `last_replay_reason`: `insufficient_coverage`, `insufficient_cycles`,
+`run_time_limit`, `oracle_unsolved`, `scipy_unavailable`, or a meter
+contradiction (`stored_energy_outside_limits`, `energy_balance_residual`).
+
+### When a change is recommended
+
+The regrets are summed over the compared days among the last 14 completed
+days.
+
+- Fewer than **7** compared days: no recommendation (`not_enough_days`).
+- The other value is recommended only when it would have recovered at least
+  **5 %** of what the current value left on the table over those days.
+  Otherwise the current value is recommended, with `gain_below_threshold` when
+  the other one was cheaper by less than that.
+
+HSEM never changes a setting from the result. The automatic change the issue
+lists as an optional second step is not implemented.
+
+### Where it runs
+
+In a worker thread of its own, made for the run and shut down after it, so it
+never holds a worker of the pool the live planner uses, and no planner cycle
+waits for it. It stops before its next planner run when the integration
+unloads or Home Assistant stops. A day has 600 seconds: values it does not
+reach are left out of that day. Each oracle solve has 10 seconds.
+
+On the development machine the recorded day (24 hourly cycles, 15-minute
+slots, three runs) took 13 seconds. It has not been timed on Home Assistant
+hardware.
+
+### What the replay cannot see
+
+- **It plans once an hour; HSEM replans every cycle.** All values of a setting
+  are replayed the same way, so this cancels to first order, but a setting
+  whose effect depends on replanning inside the hour is measured wrongly.
+- **Run-time state is left out or frozen.** The solar forecast correction is
+  not in a recorded input. Floors and learned values that follow the battery's
+  real course stay as recorded and do not follow the replay's battery.
+- **The EV is taken as it charged.** Only the battery is replayed.
+- **The MILP runs under the recorded solver time limit**, so two replays of
+  one day can differ slightly. That is why a small gain is not a
+  recommendation.
+- **The execution model is a model**, with the limits listed under
+  [Stage 2c](#limits).
+- **Fourteen days are one season.** A recommendation from autumn days says
+  nothing about July.
+
+The planner logs its usual debug lines for every replayed cycle, so a verbose
+`hsem.log` grows faster while a replay runs.
 
 ---
 

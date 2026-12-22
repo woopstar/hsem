@@ -128,6 +128,10 @@ DEFAULT_CONFIG_VALUES = {
     # Hold a reserve at the end of the next expensive window, sized from the
     # measured spread of the load forecast (issue #1361).  Off: opt-in.
     "hsem_load_reserve_enabled": False,
+    # Replay each completed day with the other value of the two settings
+    # above and publish a recommendation (issue #1530).  Off: opt-in, it
+    # reruns the planner some 70 times every night.  Never changes a setting.
+    "hsem_settings_replay_enabled": False,
     # Capacity tariff (issue #1535) — price every kW by which a plan raises
     # the calendar month's grid import peak.  Off: the plan is unchanged.
     # The tariff is per kW and year; the peak sensor is the meter's

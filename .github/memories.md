@@ -1398,8 +1398,9 @@ outlier: the plan-vs-actual sensor is `sensor.daily_plan_vs_actual`, with no
 `tests/backtest/` replays recorded production cycles offline and checks them
 against `docs/planner-spec.md`.
 
-- `tests/backtest/replay.py` is the **inverse** of
-  `utils/diagnostics.py::_planner_input_to_dict`. Add or remove a
+- `utils/planner_input_codec.py::planner_input_from_json` (wrapped by
+  `tests/backtest/replay.py`) is the **inverse** of
+  `utils/diagnostics.py::planner_input_to_dict`. Add or remove a
   `PlannerInput` field and the two must be grepped together — the corpus stops
   round-tripping when they disagree, which is what
   `ReplayReport.is_faithful` asserts.
@@ -3304,7 +3305,7 @@ Tests: `tests/models/test_energy_tracker.py`, `tests/models/test_energy_tracker_
 - `populate_consumption(..., tsi, load_forecast_slots)` keys the entries by `(day_offset, slot_in_day)`, the same key as `PricePoint`. A slot with an entry gets `round(load_kwh, 3)` and skips `weighted_avg_consumption`; a slot without one blends. The windows on `PlannedSlot` are display only then. The hour-keyed path (`tsi=None`) has no slot axis and always blends.
 - `consumption_averages` stays hour-granular (one entry per `(day_offset, hour)`). Do not put per-slot data in it: `tests/backtest/attribution.py` and the planner-phase log count on one entry per hour.
 - `assess_load_forecast(direct_forecast=True)` validates and signs the forecast only (window places are `0.0`), so a window change forces no replan.
-- A new `PlannerInput` field needs `python3 scripts/backtest_harvest.py --refresh-corpus` (done for `load_forecast_slots = []`) and, for a nested dataclass list, an entry in `tests/backtest/replay.py::_NESTED`.
+- A new `PlannerInput` field needs `python3 scripts/backtest_harvest.py --refresh-corpus` (done for `load_forecast_slots = []`) and, for a nested dataclass list, an entry in `utils/planner_input_codec.py::_NESTED` (it moved there from `tests/backtest/replay.py` with issue #1530).
 - `tests/backtest/attribution.py::with_realized_forecasts` drops the forecast entries of a metered hour. Otherwise an ML forecast would replace the realized load.
 
 **What changes in a plan:** nothing in legacy mode (empty `load_forecast_slots`) and nothing at 60-minute slots. With ML at sub-hourly slots the planned house load now follows the forecast of each slot. Four equal windows blend to their value when the weights sum to 100, which the options flow enforces, so the old representation is a valid reference for a forecast that is flat within the hour.
@@ -3468,3 +3469,23 @@ Opt-in, default off (`hsem_capacity_tariff_enabled`, **Prices** step). For tarif
 - Five new `PlannerInput` fields: the backtest corpus, the recorded day and `tests/fixtures/cycle-2026-10-15-0346.json` were refreshed (`scripts/backtest_harvest.py --refresh-corpus`; the fixture by hand).
 
 Tests: `tests/planner/test_capacity_tariff.py` (spec, cost, summary, MILP rows, `build_planner_input → run_planner`), `tests/test_capacity_tariff_config.py` (options, peak memory, sensor read, flows, availability).
+
+---
+
+## Nightly Settings Replay Recommends Planner Settings (issue #1530)
+
+Opt-in, default off (`hsem_settings_replay_enabled`, **Battery Economics** step). Every completed local day is replayed through the real planner with each value of each evaluated setting, and `sensor.hsem_settings_recommendation` (diagnostic, ENUM) reports which value would have been cheaper. Nothing changes a setting.
+
+**Rules:**
+
+- `utils/settings_replay.py::SETTINGS` is the only list of evaluated settings (`load_reserve`, `terminal_price_tail`). A setting belongs there only when the `PlannerInput` carries it whole, so `ReplaySetting.write` is a faithful replan. The solar forecast percentile is not: an input holds the chosen percentile's forecast only.
+- `utils/settings_replay.py::replay_day` is pure and blocking (no HA imports). Per `(setting, value)`: `run_planner` once per recorded hour from the hour's start with the replay's own SoC, each slot executed with `planner/replay_execution.py::execute_decision` against the measured load, scored as cost minus `RealizedWindow.oracle(end_kwh)`. Never compare raw costs of two runs: they end the day with different stored energy.
+- Runs with equal settings in every slot are replayed once (`_variants`, keyed by the settings each input ends up with). Keep that when adding a setting, or the run count doubles.
+- `planner/replay_execution.py` (`Decision`, `execute_decision`) and `utils/planner_input_codec.py` (`planner_input_from_json`, `DecodedPlannerInput`, `_NESTED`, `DATETIME_FIELDS`) moved into the integration from `tests/backtest/attribution.py` and `tests/backtest/replay.py`, which import them. Do not write a second execution model or a second decoder.
+- `models/settings_replay_history.py::SettingsReplayHistory` keeps the cycles (first planner input of each UTC clock hour, `RETAIN_CYCLE_HOURS` = 50) and the day results (`MAX_DAYS` = 60) in `.storage/hsem_settings_replay.json`, registered in `coordinator_persistence.py` and `utils/backup.py::HISTORY_FILES`. `recommendations()` sums regrets over `WINDOW_DAYS` = 14, needs `MIN_DAYS` = 7 and a gain of `MIN_GAIN_SHARE` = 5 % of the current value's regret.
+- `coordinator_settings_replay.py`: `async_record_cycle` is called from `async_track_performance` every cycle and stores `load_error_profile` also when the reserve is off (built from the prediction tracker), with `solar_corrector` nulled. `start_settings_replay` is called from `_async_evaluate` with the same `PerformanceRequest` that scores the day; it starts a background task with its own single-worker `ThreadPoolExecutor`, never `hass.async_add_executor_job`. `cancel_settings_replay` runs in the coordinator's teardown. The stop predicate is checked before each planner run; the budget is `RUN_TIME_LIMIT_S` = 600 s per day.
+- A day is replayed once. A day with a `reason` (`insufficient_cycles`, `run_time_limit`, ...) is stored and not retried.
+- The sensor's `settings` and `note` attributes are in `_unrecorded_attributes` (issue #1099).
+- `config_reader.py` is at 29.9 KiB after this option. The next option read there needs room made first.
+
+Tests: `tests/utils/test_settings_replay.py` (engine, plus one real-planner replay of the recorded day), `tests/models/test_settings_replay_history.py`, `tests/test_coordinator_settings_replay.py`, `tests/custom_sensors/test_settings_recommendation_sensor.py` (figures from the real `replay_day` through the coordinator), `tests/test_settings_replay_config.py`, `tests/utils/test_planner_input_codec.py`; the synthetic day lives in `tests/utils/settings_replay_days.py`.

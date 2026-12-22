@@ -42,6 +42,7 @@ sensor's `_unrecorded_attributes` and never reach the recorder:
 | Export income / import cost / net grid balance | `today`, `last_7_days`, `last_30_days`, `this_month`, `this_year`, `daily`                     |
 | `sensor.hsem_performance_*`                    | `yesterday`, `last_7_days`, `last_30_days`, `daily`, `notes`                                   |
 | `sensor.hsem_monthly_*`                        | `this_month`, `previous_month`, `monthly`                                                      |
+| `sensor.hsem_settings_recommendation`          | `settings`, `note`                                                                             |
 | `sensor.hsem_applier_status_sensor`            | `last_apply_details`, `failed_entities`, `unverified_entities`                                 |
 | `sensor.hsem_ocpp_*charger_status`             | all attributes                                                                                 |
 | `sensor.hsem_ocpp_*charger_sessions`           | `sessions`                                                                                     |
@@ -1603,6 +1604,73 @@ Last 30 d: {{ state_attr(s, 'last_30_days').savings_capture }} %
 
 ---
 
+## Settings recommendation sensor
+
+**Entity:** `sensor.hsem_settings_recommendation` (diagnostic, issue #1530)
+
+Reports what the nightly settings replay found: for each evaluated planner
+setting, whether the home's own recent days would have been cheaper with the
+other value. The replay is opt-in (`hsem_settings_replay_enabled`,
+**Battery Economics** step). How a day is replayed, and what the replay cannot
+see, is in
+[backtest-harness.md](backtest-harness.md#the-nightly-settings-replay-on-the-device).
+
+HSEM never changes a setting from this sensor.
+
+| State                | Meaning                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `disabled`           | The replay is switched off                                                                  |
+| `collecting`         | No setting has 7 compared days yet                                                          |
+| `no_change`          | Every setting with enough days is cheapest as it is, or the other value's gain is under 5 % |
+| `change_recommended` | At least one setting would have been cheaper with the other value                           |
+
+| Attribute             | Meaning                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `settings`            | One entry per evaluated setting (`load_reserve`, `terminal_price_tail`), see below |
+| `window_days`         | Completed days a recommendation is summed over (14)                                |
+| `min_days`            | Fewest compared days a recommendation is given from (7)                            |
+| `min_gain_share`      | Least share of the current value's regret a change must recover (0.05)             |
+| `days_replayed`       | Stored days that have a comparison (up to 60 are kept)                             |
+| `last_replayed_day`   | The newest replayed day                                                            |
+| `last_replay_reason`  | Why that day has no comparison, else `null`                                        |
+| `last_replay_seconds` | How long that replay took                                                          |
+| `recorded_cycles`     | Planner inputs currently stored (one per hour, 50 hours)                           |
+| `currency`            | Currency of the money figures                                                      |
+| `note`                | What the figures mean and what the replay leaves out                               |
+
+Each entry of `settings`:
+
+| Key                      | Meaning                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `option`                 | The option that holds the setting, for example `hsem_load_reserve_enabled`                          |
+| `current`                | The value in use now (`on` or `off`)                                                                |
+| `recommended`            | The value to use; equal to `current` when no change is worth making; `null` without 7 compared days |
+| `estimated_gain_per_day` | What `recommended` would have saved per day against `current`; 0 when they are the same             |
+| `days`                   | Compared days behind the figures                                                                    |
+| `days_better`            | Days on which the other value was cheaper                                                           |
+| `days_worse`             | Days on which it was dearer                                                                         |
+| `regret_per_day`         | Per value, the replay's mean cost per day above perfect hindsight                                   |
+| `reason`                 | `not_enough_days`, `gain_below_threshold` (the other value was cheaper by less than 5 %), or `null` |
+
+`regret_per_day` is a replay's cost above the perfect-hindsight oracle that
+ends the day with the same stored energy. Only the difference between two
+values means something: the replay plans once an hour, so its level is not
+the regret of the real day that the
+[performance sensors](#performance-sensors) report.
+
+`settings` and `note` are not recorded
+([recorder footprint](#recorder-footprint)).
+
+**Template example:**
+
+```jinja2
+{% set s = state_attr('sensor.hsem_settings_recommendation', 'settings') %}
+Load reserve: {{ s.load_reserve.current }} → {{ s.load_reserve.recommended }}
+({{ s.load_reserve.estimated_gain_per_day }} per day over {{ s.load_reserve.days }} days)
+```
+
+---
+
 ## Monthly energy sensors
 
 What the installation did in plain energy figures, per calendar month
@@ -1916,55 +1984,56 @@ Detects when the inverter is actively curtailing PV production.
 
 ## Diagnostic sensors
 
-| Entity                                           | Display Name                         | Purpose                                                                                     | State / Value                           |
-| ------------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `sensor.hsem_applier_status_sensor`              | Inverter Apply Status                | Hardware write success/failure                                                              | `ok`, `unverified`, `failed`, `skipped` |
-| `sensor.hsem_battery_soc_sensor`                 | Battery State of Charge              | Battery SoC snapshot                                                                        | Percentage (0–100)                      |
-| `sensor.daily_plan_vs_actual`                    | Daily Plan vs Actual                 | Daily energy plan-vs-actual tracking                                                        | Dict with cumulative metrics            |
-| `sensor.hsem_degraded_mode_sensor`               | System Health                        | Overall system health                                                                       | `ok`, `degraded`, `error`               |
-| `sensor.hsem_ev_charger_calculated_power`        | EV Charger Calculated Power          | Planner target power for primary EV charger                                                 | Watts (W)                               |
-| `sensor.hsem_ev_second_charger_calculated_power` | EV 2 Charger Calculated Power        | Planner target power for second EV charger                                                  | Watts (W)                               |
-| `sensor.hsem_ev_charger_current_limit`           | EV Charger Current Limit             | Planner charging ceiling for primary EV charger                                             | Amps (A)                                |
-| `sensor.hsem_ev_second_charger_current_limit`    | EV 2 Charger Current Limit           | Planner charging ceiling for second EV charger                                              | Amps (A)                                |
-| `sensor.hsem_ev_charging_sensor`                 | EV Charging Active                   | Any EV actively charging                                                                    | `on`, `off`                             |
-| `sensor.hsem_ev_optimal_charging_plan`           | EV Optimal Charging Plan             | Primary EV plan state                                                                       | `charging`, `waiting`, etc.             |
-| `sensor.hsem_ev_second_optimal_charging_plan`    | EV Second Optimal Charging Plan      | Second EV plan state                                                                        | `charging`, `waiting`, etc.             |
-| `sensor.hsem_force_mode_sensor`                  | Force Working Mode                   | Override active indicator                                                                   | `auto` or override mode name            |
-| `sensor.hsem_solar_confidence_sensor`            | Solar Forecast Confidence            | Per-hour PV forecast accuracy factors                                                       | Mean factor (ratio)                     |
-| `sensor.hsem_hardware_writes_sensor`             | Hardware Writes                      | Writes allowed/blocked by safety gate                                                       | `allowed`, `blocked`                    |
-| `sensor.hsem_read_only_sensor`                   | Read-Only Mode                       | Read-only mode indicator                                                                    | `on`, `off`                             |
-| `sensor.hsem_net_consumption_sensor`             | Net Consumption                      | Net load (house minus solar)                                                                | Watts (W)                               |
-| `sensor.hsem_last_updated_sensor`                | Last Updated                         | Last coordinator cycle timestamp                                                            | ISO-8601 timestamp                      |
-| `sensor.hsem_next_update_sensor`                 | Next Update                          | Next scheduled coordinator cycle                                                            | ISO-8601 timestamp                      |
-| `sensor.hsem_missing_entities_sensor`            | Missing Input Entities               | Count of missing input entities                                                             | Integer                                 |
-| `sensor.hsem_plan_explanation_sensor`            | Plan Explanation                     | Planner strategy and cost breakdown                                                         | Winning candidate name                  |
-| `sensor.hsem_prediction_accuracy_sensor`         | Prediction Accuracy                  | Multi-horizon forecast accuracy                                                             | `soc_mae_7d`                            |
-| `sensor.hsem_forecast_accuracy_sensor`           | Forecast Accuracy                    | PV and load forecast MAE                                                                    | kWh                                     |
-| `sensor.hsem_recommendation_interval_sensor`     | Recommendation Interval              | Slot width and horizon info                                                                 | Minutes                                 |
-| `sensor.hsem_update_interval_sensor`             | Update Interval                      | Current polling interval                                                                    | Minutes                                 |
-| `sensor.hsem_workingmode_sensor`                 | Working Mode                         | Active battery recommendation                                                               | Working mode state                      |
-| `sensor.hsem_export_income`                      | Export Income                        | Cumulative export revenue                                                                   | Monetary (total)                        |
-| `sensor.hsem_import_cost`                        | Import Cost                          | Cumulative import cost                                                                      | Monetary (total)                        |
-| `sensor.hsem_net_grid_balance`                   | Net Grid Balance                     | Export income minus import cost                                                             | Monetary (total)                        |
-| `sensor.hsem_effective_discharge_floor_sensor`   | Effective Discharge Floor            | Current effective floor SoC                                                                 | Percentage                              |
-| `sensor.hsem_battery_efficiency_sensor`          | Battery Efficiency                   | Measured round trip, apparent efficiency per power step                                     | Percentage                              |
-| `sensor.hsem_ocpp_charger_status_sensor`         | OCPP Charger Status                  | Charger connection/charging state                                                           | String                                  |
-| `sensor.hsem_ocpp_charger_power_sensor`          | OCPP Charger Power                   | Live charging power                                                                         | kW                                      |
-| `sensor.hsem_ocpp_charger_info_sensor`           | OCPP Charger Info                    | Vendor, model, firmware, serial                                                             | String                                  |
-| `sensor.hsem_ocpp_charger_sessions_sensor`       | OCPP Charger Sessions                | Completed session log                                                                       | Integer                                 |
-| `sensor.hsem_savings_tracker_sensor`             | Savings Tracker                      | Actual vs missed savings (90-day)                                                           | Monetary                                |
-| `sensor.hsem_performance_savings_capture`        | Performance: Savings Capture         | Share of the achievable savings achieved (24 h)                                             | Percentage                              |
-| `sensor.hsem_performance_actual_benefit`         | Performance: Actual Benefit          | Benefit over plain self-consumption (24 h)                                                  | Local currency                          |
-| `sensor.hsem_performance_missed_opportunity`     | Performance: Missed Opportunity      | What perfect hindsight would have added (24 h)                                              | Local currency                          |
-| `sensor.hsem_performance_battery_utilisation`    | Performance: Battery Utilisation     | Potential not lost through battery dispatch                                                 | Percentage                              |
-| `sensor.hsem_performance_solar_utilisation`      | Performance: Solar Utilisation       | Potential not lost through PV surplus handling                                              | Percentage                              |
-| `sensor.hsem_performance_ev_charging_efficiency` | Performance: EV Charging Efficiency  | Realized share of the best EV charging timing (EV planning only)                            | Percentage                              |
-| `sensor.hsem_monthly_self_sufficiency`           | Monthly Self-Sufficiency             | Share of the house consumption not imported, this month                                     | Percentage                              |
-| `sensor.hsem_monthly_battery_cycles`             | Monthly Battery Cycles               | Full equivalent battery cycles, this month                                                  | Cycles                                  |
-| `sensor.hsem_monthly_battery_wear_cost`          | Monthly Battery Wear Cost            | Cycle cost of the battery throughput, this month                                            | Local currency                          |
-| `sensor.hsem_monthly_round_trip_loss`            | Monthly Battery-Side Round-Trip Loss | Round-trip loss measured at the battery, this month                                         | Percentage                              |
-| `sensor.hsem_monthly_ac_round_trip_loss`         | Monthly AC-Side Round-Trip Loss      | Round-trip loss measured on the AC side, this month (needs an AC-side battery power sensor) | Percentage                              |
-| `sensor.hsem_pv_curtailment_sensor`              | PV Curtailment                       | PV curtailment detection                                                                    | `curtailed` / `normal`                  |
+| Entity                                           | Display Name                         | Purpose                                                                                     | State / Value                                               |
+| ------------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `sensor.hsem_applier_status_sensor`              | Inverter Apply Status                | Hardware write success/failure                                                              | `ok`, `unverified`, `failed`, `skipped`                     |
+| `sensor.hsem_battery_soc_sensor`                 | Battery State of Charge              | Battery SoC snapshot                                                                        | Percentage (0–100)                                          |
+| `sensor.daily_plan_vs_actual`                    | Daily Plan vs Actual                 | Daily energy plan-vs-actual tracking                                                        | Dict with cumulative metrics                                |
+| `sensor.hsem_degraded_mode_sensor`               | System Health                        | Overall system health                                                                       | `ok`, `degraded`, `error`                                   |
+| `sensor.hsem_ev_charger_calculated_power`        | EV Charger Calculated Power          | Planner target power for primary EV charger                                                 | Watts (W)                                                   |
+| `sensor.hsem_ev_second_charger_calculated_power` | EV 2 Charger Calculated Power        | Planner target power for second EV charger                                                  | Watts (W)                                                   |
+| `sensor.hsem_ev_charger_current_limit`           | EV Charger Current Limit             | Planner charging ceiling for primary EV charger                                             | Amps (A)                                                    |
+| `sensor.hsem_ev_second_charger_current_limit`    | EV 2 Charger Current Limit           | Planner charging ceiling for second EV charger                                              | Amps (A)                                                    |
+| `sensor.hsem_ev_charging_sensor`                 | EV Charging Active                   | Any EV actively charging                                                                    | `on`, `off`                                                 |
+| `sensor.hsem_ev_optimal_charging_plan`           | EV Optimal Charging Plan             | Primary EV plan state                                                                       | `charging`, `waiting`, etc.                                 |
+| `sensor.hsem_ev_second_optimal_charging_plan`    | EV Second Optimal Charging Plan      | Second EV plan state                                                                        | `charging`, `waiting`, etc.                                 |
+| `sensor.hsem_force_mode_sensor`                  | Force Working Mode                   | Override active indicator                                                                   | `auto` or override mode name                                |
+| `sensor.hsem_solar_confidence_sensor`            | Solar Forecast Confidence            | Per-hour PV forecast accuracy factors                                                       | Mean factor (ratio)                                         |
+| `sensor.hsem_hardware_writes_sensor`             | Hardware Writes                      | Writes allowed/blocked by safety gate                                                       | `allowed`, `blocked`                                        |
+| `sensor.hsem_read_only_sensor`                   | Read-Only Mode                       | Read-only mode indicator                                                                    | `on`, `off`                                                 |
+| `sensor.hsem_net_consumption_sensor`             | Net Consumption                      | Net load (house minus solar)                                                                | Watts (W)                                                   |
+| `sensor.hsem_last_updated_sensor`                | Last Updated                         | Last coordinator cycle timestamp                                                            | ISO-8601 timestamp                                          |
+| `sensor.hsem_next_update_sensor`                 | Next Update                          | Next scheduled coordinator cycle                                                            | ISO-8601 timestamp                                          |
+| `sensor.hsem_missing_entities_sensor`            | Missing Input Entities               | Count of missing input entities                                                             | Integer                                                     |
+| `sensor.hsem_plan_explanation_sensor`            | Plan Explanation                     | Planner strategy and cost breakdown                                                         | Winning candidate name                                      |
+| `sensor.hsem_prediction_accuracy_sensor`         | Prediction Accuracy                  | Multi-horizon forecast accuracy                                                             | `soc_mae_7d`                                                |
+| `sensor.hsem_forecast_accuracy_sensor`           | Forecast Accuracy                    | PV and load forecast MAE                                                                    | kWh                                                         |
+| `sensor.hsem_recommendation_interval_sensor`     | Recommendation Interval              | Slot width and horizon info                                                                 | Minutes                                                     |
+| `sensor.hsem_update_interval_sensor`             | Update Interval                      | Current polling interval                                                                    | Minutes                                                     |
+| `sensor.hsem_workingmode_sensor`                 | Working Mode                         | Active battery recommendation                                                               | Working mode state                                          |
+| `sensor.hsem_export_income`                      | Export Income                        | Cumulative export revenue                                                                   | Monetary (total)                                            |
+| `sensor.hsem_import_cost`                        | Import Cost                          | Cumulative import cost                                                                      | Monetary (total)                                            |
+| `sensor.hsem_net_grid_balance`                   | Net Grid Balance                     | Export income minus import cost                                                             | Monetary (total)                                            |
+| `sensor.hsem_effective_discharge_floor_sensor`   | Effective Discharge Floor            | Current effective floor SoC                                                                 | Percentage                                                  |
+| `sensor.hsem_battery_efficiency_sensor`          | Battery Efficiency                   | Measured round trip, apparent efficiency per power step                                     | Percentage                                                  |
+| `sensor.hsem_ocpp_charger_status_sensor`         | OCPP Charger Status                  | Charger connection/charging state                                                           | String                                                      |
+| `sensor.hsem_ocpp_charger_power_sensor`          | OCPP Charger Power                   | Live charging power                                                                         | kW                                                          |
+| `sensor.hsem_ocpp_charger_info_sensor`           | OCPP Charger Info                    | Vendor, model, firmware, serial                                                             | String                                                      |
+| `sensor.hsem_ocpp_charger_sessions_sensor`       | OCPP Charger Sessions                | Completed session log                                                                       | Integer                                                     |
+| `sensor.hsem_savings_tracker_sensor`             | Savings Tracker                      | Actual vs missed savings (90-day)                                                           | Monetary                                                    |
+| `sensor.hsem_performance_savings_capture`        | Performance: Savings Capture         | Share of the achievable savings achieved (24 h)                                             | Percentage                                                  |
+| `sensor.hsem_performance_actual_benefit`         | Performance: Actual Benefit          | Benefit over plain self-consumption (24 h)                                                  | Local currency                                              |
+| `sensor.hsem_performance_missed_opportunity`     | Performance: Missed Opportunity      | What perfect hindsight would have added (24 h)                                              | Local currency                                              |
+| `sensor.hsem_performance_battery_utilisation`    | Performance: Battery Utilisation     | Potential not lost through battery dispatch                                                 | Percentage                                                  |
+| `sensor.hsem_performance_solar_utilisation`      | Performance: Solar Utilisation       | Potential not lost through PV surplus handling                                              | Percentage                                                  |
+| `sensor.hsem_performance_ev_charging_efficiency` | Performance: EV Charging Efficiency  | Realized share of the best EV charging timing (EV planning only)                            | Percentage                                                  |
+| `sensor.hsem_settings_recommendation`            | Settings Recommendation              | What the nightly settings replay recommends (opt-in)                                        | `disabled`, `collecting`, `no_change`, `change_recommended` |
+| `sensor.hsem_monthly_self_sufficiency`           | Monthly Self-Sufficiency             | Share of the house consumption not imported, this month                                     | Percentage                                                  |
+| `sensor.hsem_monthly_battery_cycles`             | Monthly Battery Cycles               | Full equivalent battery cycles, this month                                                  | Cycles                                                      |
+| `sensor.hsem_monthly_battery_wear_cost`          | Monthly Battery Wear Cost            | Cycle cost of the battery throughput, this month                                            | Local currency                                              |
+| `sensor.hsem_monthly_round_trip_loss`            | Monthly Battery-Side Round-Trip Loss | Round-trip loss measured at the battery, this month                                         | Percentage                                                  |
+| `sensor.hsem_monthly_ac_round_trip_loss`         | Monthly AC-Side Round-Trip Loss      | Round-trip loss measured on the AC side, this month (needs an AC-side battery power sensor) | Percentage                                                  |
+| `sensor.hsem_pv_curtailment_sensor`              | PV Curtailment                       | PV curtailment detection                                                                    | `curtailed` / `normal`                                      |
 
 ---
 

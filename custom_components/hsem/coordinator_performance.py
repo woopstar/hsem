@@ -20,6 +20,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.hsem.coordinator_persistence import persist_all_trackers
+from custom_components.hsem.coordinator_settings_replay import (
+    async_record_cycle,
+    start_settings_replay,
+)
 from custom_components.hsem.coordinator_state import CoordinatorSharedState
 from custom_components.hsem.coordinator_what_if import async_record_days
 from custom_components.hsem.models.live_state import LiveState
@@ -220,6 +224,8 @@ async def async_track_performance(
             tracker.site = SiteLimits.from_planner_input(planner_input)
         if tracker.save_due(SAVE_INTERVAL_S):
             await persist_all_trackers(coordinator, only=["_performance_tracker"])
+        # The first plan of each hour, for the settings replay (issue #1530).
+        await async_record_cycle(coordinator, cfg)
 
         task = coordinator._performance_task
         if (task is None or task.done()) and tracker.needs_evaluation(
@@ -277,3 +283,7 @@ async def _async_evaluate(
         await async_record_days(coordinator, request)
     except Exception as exc:
         async_log("error", "Recording days for what-if failed: %s", exc)
+    try:
+        await start_settings_replay(coordinator, request)
+    except Exception as exc:
+        async_log("error", "Starting the settings replay failed: %s", exc)

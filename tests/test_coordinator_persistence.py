@@ -24,6 +24,9 @@ from custom_components.hsem.models.financial_tracker import FinancialTracker
 from custom_components.hsem.models.performance_tracker import PerformanceTracker
 from custom_components.hsem.models.price_history_tracker import PriceHistoryTracker
 from custom_components.hsem.models.savings_tracker import SavingsTracker
+from custom_components.hsem.models.settings_replay_history import (
+    SettingsReplayHistory,
+)
 from custom_components.hsem.models.what_if_history import WhatIfHistory
 from custom_components.hsem.utils.charge_rate_learner import ChargeRateLearner
 from custom_components.hsem.utils.efficiency_learner import EfficiencyLearner
@@ -67,6 +70,9 @@ def _coordinator(
     coordinator._charge_rate_learner = ChargeRateLearner(
         history_file=str(tmp_path / "charge_rate.json")
     )
+    coordinator._settings_replay_history = SettingsReplayHistory(
+        history_file=str(tmp_path / "settings_replay.json")
+    )
     return cast(CoordinatorSharedState, coordinator)
 
 
@@ -91,6 +97,7 @@ class TestPersistAllTrackers:
             "efficiency.json",
             "what_if.json",
             "charge_rate.json",
+            "settings_replay.json",
         ):
             assert (tmp_path / name).exists(), name
 
@@ -171,6 +178,7 @@ class TestPersistAllTrackers:
             "_efficiency_learner",
             "_what_if_history",
             "_charge_rate_learner",
+            "_settings_replay_history",
         }
 
     @pytest.mark.asyncio
@@ -198,5 +206,19 @@ class TestPersistAllTrackers:
         coordinator._efficiency_learner.save_history = save_history  # type: ignore[method-assign]  # test spy
 
         await persist_all_trackers(coordinator, only=["_efficiency_learner"])
+
+        save_history.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_settings_replay_history_is_skipped_before_setup(
+        self, tmp_path: Path
+    ) -> None:
+        """Without a history file the settings replay history is not written."""
+        coordinator = _coordinator(tmp_path)
+        coordinator._settings_replay_history = SettingsReplayHistory()
+        save_history = AsyncMock(return_value=True)
+        coordinator._settings_replay_history.save_history = save_history  # type: ignore[method-assign]  # test spy
+
+        await persist_all_trackers(coordinator, only=["_settings_replay_history"])
 
         save_history.assert_not_awaited()

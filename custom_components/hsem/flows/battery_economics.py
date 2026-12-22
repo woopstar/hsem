@@ -224,6 +224,13 @@ async def get_battery_economics_step_schema(  # NOSONAR
                     get_config_value(config_entry, "hsem_load_reserve_enabled")
                 ),
             ): selector({"boolean": {}}),
+            # --- Nightly replay that recommends the two above (issue #1530) ---
+            vol.Required(
+                "hsem_settings_replay_enabled",
+                default=bool(
+                    get_config_value(config_entry, "hsem_settings_replay_enabled")
+                ),
+            ): selector({"boolean": {}}),
         }
     )
 
@@ -255,6 +262,7 @@ async def validate_battery_economics_input(
         "hsem_planner_solver_time_limit_s",
         "hsem_terminal_price_tail_enabled",
         "hsem_load_reserve_enabled",
+        "hsem_settings_replay_enabled",
     ]
     required_errors: dict[str, str] = {
         f: "required" for f in scalar_required if f not in user_input

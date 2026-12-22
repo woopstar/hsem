@@ -183,4 +183,5 @@ def test_the_guard_fails_without_the_files_added_for_issue_1447() -> None:
         "hsem_price_history.json",
         "hsem_what_if_history.json",
         "hsem_charge_rate.json",
+        "hsem_settings_replay.json",
     }

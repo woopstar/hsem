@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from custom_components.hsem.models.planner_input import PlannerInput
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from tests.backtest import conftest as backtest_conftest
 from tests.backtest.conftest import (
     CORPUS_ENV_VAR,
@@ -27,7 +27,7 @@ def _payload(interval_minutes: int) -> dict[str, Any]:
     return {
         "hsem_version": "7.0.0-test",
         "dump_timestamp": "2026-09-14T17:24:38+02:00",
-        "planner_input": _planner_input_to_dict(
+        "planner_input": planner_input_to_dict(
             PlannerInput(interval_minutes=interval_minutes)
         ),
     }

@@ -464,6 +464,7 @@ NEW_IN_SCHEMA_2 = (
     "hsem_price_history.json",
     "hsem_what_if_history.json",
     "hsem_charge_rate.json",
+    "hsem_settings_replay.json",
 )
 
 

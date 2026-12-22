@@ -111,6 +111,9 @@ def build_sensor_config(
     cfg.load_reserve_enabled = convert_to_boolean(
         get_config_value(config_entry, "hsem_load_reserve_enabled")
     )
+    cfg.settings_replay_enabled = convert_to_boolean(
+        get_config_value(config_entry, "hsem_settings_replay_enabled")
+    )
     apply_capacity_tariff_config(cfg, config_entry)  # issue #1535
     _update_interval = convert_to_int(
         get_config_value(config_entry, "hsem_update_interval")

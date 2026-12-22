@@ -17,7 +17,7 @@ from custom_components.hsem.models.load_error_profile import LoadErrorProfile
 from custom_components.hsem.models.planner_input import PlannerInput
 from custom_components.hsem.models.price_point import PricePoint
 from custom_components.hsem.models.solcast_slot import SolcastSlot
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from tests.backtest.replay import (
     BACKTEST_SOLVER_TIME_LIMIT_S,
     DATETIME_FIELDS,
@@ -35,7 +35,7 @@ def _payload(inp: PlannerInput) -> dict[str, Any]:
     return {
         "hsem_version": "7.0.0-test",
         "dump_timestamp": "2026-09-14T17:24:38.517328+02:00",
-        "planner_input": _planner_input_to_dict(inp),
+        "planner_input": planner_input_to_dict(inp),
     }
 
 
