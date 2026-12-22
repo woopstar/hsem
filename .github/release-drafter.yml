@@ -2,67 +2,92 @@
 # canonical label manifest.
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
-change-template: "- #$NUMBER $TITLE @$AUTHOR"
+change-template: "- $CHANGE_REFERENCE $CHANGE_TITLE @$CHANGE_AUTHOR"
 sort-direction: ascending
-exclude-labels:
-  - "skip-changelog"
 categories:
+  - type: "pre-exclude"
+    when:
+      labels:
+        - "skip-changelog"
+
   - title: "⚒️ Breaking Changes"
-    labels:
-      - "breaking-change"
+    when:
+      labels:
+        - "breaking-change"
 
   - title: "🚀 Features"
-    labels:
-      - "enhancement"
+    when:
+      labels:
+        - "enhancement"
 
   - title: "🐛 Bug Fixes"
-    labels:
-      - "bug"
-      - "bug-fix"
+    when:
+      labels:
+        - "bug"
+        - "bug-fix"
 
   - title: "📖 Documentation"
-    labels:
-      - "documentation"
+    when:
+      labels:
+        - "documentation"
 
   - title: "🔧 Configuration"
-    labels:
-      - "config"
+    when:
+      labels:
+        - "config"
 
   - title: "🏗️ Build & CI"
-    labels:
-      - "build"
+    when:
+      labels:
+        - "build"
 
   - title: "🧰 Maintenance"
-    labels:
-      - "chore"
+    when:
+      labels:
+        - "chore"
 
   - title: "📦 Dependencies"
-    labels:
-      - "dependencies"
+    when:
+      labels:
+        - "dependencies"
 
   - title: "⚡ Performance"
-    labels:
-      - "performance"
+    when:
+      labels:
+        - "performance"
 
   - title: "♻️ Refactoring"
-    labels:
-      - "area:refactor"
+    when:
+      labels:
+        - "area:refactor"
 
   - title: "🧪 Tests"
-    labels:
-      - "area:tests"
+    when:
+      labels:
+        - "area:tests"
 
-version-resolver:
-  major:
-    labels:
-      - "major"
-  minor:
-    labels:
-      - "minor"
-  patch:
-    labels:
-      - "patch"
-  default: patch
+  - type: "version-resolver"
+    semver-increment: "major"
+    when:
+      labels:
+        - "major"
+
+  - type: "version-resolver"
+    semver-increment: "minor"
+    when:
+      labels:
+        - "minor"
+
+  - type: "version-resolver"
+    semver-increment: "patch"
+    when:
+      labels:
+        - "patch"
+
+  # Fallback when no version label matches.
+  - type: "version-resolver"
+    semver-increment: "patch"
+
 template: |
   ## Changes
 
