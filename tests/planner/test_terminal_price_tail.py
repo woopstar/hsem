@@ -47,6 +47,7 @@ from custom_components.hsem.models.price_profile import PriceProfile
 from custom_components.hsem.models.sensor_config import SensorConfig
 from custom_components.hsem.models.state_snapshot import StateSnapshot
 from custom_components.hsem.planner.cost_helpers import (
+    terminal_discount_factor,
     terminal_end_value,
     terminal_soc_value,
 )
@@ -626,8 +627,14 @@ class TestPlannerRun:
         tail = output.terminal_price_tail
         assert tail is not None
         assert output.plan_cost is not None
-        # The term the plan was scored with is (E_0 − E_end) × the blended V.
-        expected = sum(
+        # The term the plan was scored with is (E_0 − E_end) × the blended V,
+        # weighed by the time discount of the horizon end (issue #1542).
+        end_weight = terminal_discount_factor(
+            output.slots,
+            datetime.fromisoformat(recorded.now_iso),
+            recorded.time_discount_rate,
+        )
+        expected = end_weight * sum(
             terminal_soc_value(
                 slot.batteries_charged_kwh,
                 slot.batteries_discharged_kwh,
@@ -690,7 +697,8 @@ def test_off_path_equals_the_plan_recorded_from_main(
     """The cost and every slot match what ``origin/main`` planned.
 
     The fixture was recorded from ``origin/main`` before this feature, from
-    the same corpus cycles.  With the tail off, and with it on but without a
+    the same corpus cycles, and recorded again for issue #1542, which changed
+    the plan of every path.  With the tail off, and with it on but without a
     price history, the plan must be that plan.
     """
     golden = _GOLDEN["cycles"][name]

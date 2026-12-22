@@ -195,7 +195,8 @@ def test_off_path_equals_the_plan_recorded_from_main(name: str, mode: str) -> No
     """The cost and every slot match what ``origin/main`` planned.
 
     The fixture was recorded from ``origin/main`` before this option existed,
-    from the same corpus cycles.  The efficiency goes through the builder
+    from the same corpus cycles, and recorded again for issue #1542, which
+    changed the plan of every path.  The efficiency goes through the builder
     here, with the configured values of the recorded cycle: with the option
     off, and with it on while the learner has nothing to offer, the plan must
     be that plan.

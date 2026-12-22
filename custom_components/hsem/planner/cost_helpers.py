@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import tzinfo
+from datetime import datetime, tzinfo
 
 from custom_components.hsem.models.planned_slot import PlannedSlot
 from custom_components.hsem.planner.cost_types import CostWeights
 from custom_components.hsem.utils.datetime_utils import as_tz
 from custom_components.hsem.utils.logger import log_planner
 from custom_components.hsem.utils.misc import resolve_cycle_cost
-from custom_components.hsem.utils.units import usable_kwh_from_rated
+from custom_components.hsem.utils.units import hours_ahead, usable_kwh_from_rated
 
 
 def grid_cash_flow_cost(
@@ -284,8 +284,9 @@ def terminal_soc_value(
     Every slot uses the same ``V`` and ``soc[t] = soc[0] + Σ(ec − ed)``, so
     the horizon total is ``−V × (E_end − E_0)``.  A cycle that leaves the
     end energy unchanged adds exactly zero, and the plan decides it on cash
-    and cycle cost alone.  Undiscounted: it values a single point in time,
-    the horizon end.
+    and cycle cost alone.  The value is in the money of the horizon end:
+    with a time discount the caller weighs it by
+    :func:`terminal_discount_factor`.
 
     Args:
         charged_kwh: DC energy stored (kWh).
@@ -298,6 +299,34 @@ def terminal_soc_value(
     if end_value_per_kwh is None or abs(end_value_per_kwh) <= 1e-9:
         return 0.0
     return (discharged_kwh - charged_kwh) * end_value_per_kwh
+
+
+def terminal_discount_factor(
+    slots: Sequence[PlannedSlot],
+    now: datetime | None,
+    time_discount_rate: float,
+) -> float:
+    """Return the time-discount weight of the horizon end (issue #1542).
+
+    The terminal-SoC term values energy at the end of the last slot.  Slot
+    costs are weighed by ``time_discount_rate ** hours_ahead``, so the term
+    takes the weight of its own point in time.  At full weight a purchase
+    late in the horizon was discounted and its end value was not, and the
+    plan bought energy at a price above ``V`` only to end full.
+
+    Args:
+        slots: The slot list of the plan.
+        now: Timezone-aware current datetime, or ``None`` without a clock.
+        time_discount_rate: Discount per hour ahead; ``1.0`` is no discount.
+
+    Returns:
+        ``time_discount_rate ** hours from now to the end of the last slot``,
+        or ``1.0`` without a discount, a clock or slots.
+    """
+    if now is None or time_discount_rate >= 1.0 - 1e-9 or not slots:
+        return 1.0
+    horizon_end = max(slot.end for slot in slots)
+    return float(time_discount_rate ** hours_ahead(now, horizon_end))
 
 
 #: Margin over the exact break-even of the charge-timing term (issue #1420).
