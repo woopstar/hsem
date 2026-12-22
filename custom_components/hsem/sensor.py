@@ -20,6 +20,10 @@ from custom_components.hsem.custom_sensors.battery_charge_rate_sensor import (
 from custom_components.hsem.custom_sensors.battery_efficiency_sensor import (
     HSEMBatteryEfficiencySensor,
 )
+from custom_components.hsem.custom_sensors.battery_runtime_sensors import (
+    HSEMBatteryLastsUntilSensor,
+    HSEMBatteryPlannedMinimumSensor,
+)
 from custom_components.hsem.custom_sensors.battery_soc_sensor import (
     HSEMBatterySoCSensor,
 )
@@ -215,6 +219,12 @@ async def async_setup_entry(  # NOSONAR -- HA platform callback, must be async
     battery_efficiency_sensor = HSEMBatteryEfficiencySensor(config_entry, coordinator)
     # Grid charge power per battery temperature (issue #1513).
     battery_charge_rate_sensor = HSEMBatteryChargeRateSensor(config_entry, coordinator)
+    # How long the battery lasts without the grid, and the plan's lowest SoC
+    # (issue #1533).
+    battery_lasts_until_sensor = HSEMBatteryLastsUntilSensor(config_entry, coordinator)
+    battery_planned_minimum_sensor = HSEMBatteryPlannedMinimumSensor(
+        config_entry, coordinator
+    )
 
     # Financial sensors — export income, import cost, and net grid balance.
     export_income_sensor = HSEMExportIncomeSensor(config_entry, coordinator)
@@ -282,6 +292,8 @@ async def async_setup_entry(  # NOSONAR -- HA platform callback, must be async
         effective_discharge_floor_sensor,
         battery_efficiency_sensor,
         battery_charge_rate_sensor,
+        battery_lasts_until_sensor,
+        battery_planned_minimum_sensor,
         savings_sensor,
         *performance_sensors,
         settings_recommendation_sensor,

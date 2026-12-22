@@ -27,6 +27,7 @@
 
 - **Dynamic self-learning discharge floor** — reserves enough energy to bridge the house to the next solar surplus or cheap grid window, with self-correcting safety margin
 - **Temperature-adaptive charge rate learning** — 7 temperature buckets track actual charge power at p90, adapting to cold-weather limitations
+- **Battery runtime sensors** (issue #1533) — `sensor.hsem_battery_lasts_until` says when the battery is empty with the forecast house load, the forecast PV and no grid; `sensor.hsem_battery_planned_minimum` is the lowest SoC the plan in force reaches. An estimate from the forecast, not a backup guarantee
 - **Battery capacity auto-detection** — learns usable capacity from BMS kWh-remaining readings in the 15-85 % SoC range
 - **Cycle cost accounting** — wear-and-tear costs factored into every charge/discharge decision
 - **Battery target SoC by deadline** (issue #1109) — optional: build an extra reserve towards a target SoC by a daily time (e.g. 100 % by 17:00) using only PV that would otherwise be exported. Never buys extra grid energy and never changes the grid charging or discharge the normal plan needs

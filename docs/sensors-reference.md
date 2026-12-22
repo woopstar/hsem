@@ -43,6 +43,8 @@ sensor's `_unrecorded_attributes` and never reach the recorder:
 | `sensor.hsem_performance_*`                    | `yesterday`, `last_7_days`, `last_30_days`, `daily`, `notes`                                   |
 | `sensor.hsem_monthly_*`                        | `this_month`, `previous_month`, `monthly`                                                      |
 | `sensor.hsem_settings_recommendation`          | `settings`, `note`                                                                             |
+| `sensor.hsem_battery_lasts_until`              | `hours_remaining`, `soc_at_horizon_end_pct`                                                    |
+| `sensor.hsem_battery_planned_minimum`          | `hours_until`                                                                                  |
 | `sensor.hsem_applier_status_sensor`            | `last_apply_details`, `failed_entities`, `unverified_entities`                                 |
 | `sensor.hsem_ocpp_*charger_status`             | all attributes                                                                                 |
 | `sensor.hsem_ocpp_*charger_sessions`           | `sessions`                                                                                     |
@@ -119,7 +121,8 @@ for counts as `fault`.
 
 The sensors that publish it: the [monthly energy sensors](#monthly-energy-sensors),
 the [performance sensors](#performance-sensors), the
-[battery efficiency sensor](#battery-efficiency-sensor), and the forecast
+[battery efficiency sensor](#battery-efficiency-sensor), the
+[battery runtime sensors](#battery-runtime-sensors), and the forecast
 accuracy, prediction accuracy and solar confidence sensors.
 
 **One log line per change.** `hsem.log` gets one line when a sensor's reason
@@ -172,6 +175,9 @@ reason`. It is not repeated until the sensor has had a value. The hourly
 | `evaluation_failed`               | Performance         | `fault`          |
 | `learning`                        | Battery efficiency  | `waiting`        |
 | `implausible`                     | Battery efficiency  | `fault`          |
+| `no_plan`                         | Battery runtime     | `waiting`        |
+| `battery_state_unknown`           | Battery runtime     | `action_needed`  |
+| `lasts_past_horizon`              | Battery runtime     | `waiting`        |
 | `no_finalised_slots`              | Forecast accuracy   | `waiting`        |
 | `no_prediction_records`           | Prediction accuracy | `waiting`        |
 | `no_solar_factors`                | Solar confidence    | `waiting`        |
@@ -1126,6 +1132,82 @@ restart.
 
 ---
 
+## Battery runtime sensors
+
+**Entities:** `sensor.hsem_battery_lasts_until` (timestamp) and
+`sensor.hsem_battery_planned_minimum` (%), both on the Battery & Energy
+device, diagnostic (issue #1533)
+
+Two different questions, answered from the slots of the plan in force. Both
+follow every coordinator cycle and cost no solver work.
+
+### `sensor.hsem_battery_lasts_until`
+
+How long the battery lasts **without the grid**. HSEM walks the slots from now
+with the forecast house load minus the forecast PV. A deficit is taken from the
+battery, a surplus charges it, and the walk ends when the stored energy reaches
+the end-of-discharge SoC. The live power is not used: it jumps with every
+appliance.
+
+The **state** is that time, rounded down to five minutes. It is `unknown` with
+the reason `lasts_past_horizon` when the battery is not empty where the plan
+ends; `lasts_at_least_until` then holds that time.
+
+What the walk uses:
+
+- **Energy:** the SoC as the cycle read it, and the rated capacity, the
+  end-of-discharge SoC and the charging cut-off SoC of the planner input.
+- **Losses and limits:** the planner's charge and discharge efficiency and the
+  battery's maximum charge and discharge power.
+- **House load:** the forecast the planner uses, without EV energy still
+  embedded in it. Planned EV charging is left out.
+- **The slot now:** only the part of it that is left.
+
+| Attribute                | Meaning                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `hours_remaining`        | Hours from now to the state, `null` when unknown (not recorded)                      |
+| `available_kwh`          | AC energy the battery can deliver now, down to the cut-off, after the discharge loss |
+| `horizon_reached`        | `true` when the battery lasts past the end of the plan                               |
+| `lasts_at_least_until`   | End of the plan when `horizon_reached`, else `null`                                  |
+| `soc_at_horizon_end_pct` | SoC the walk ends with when `horizon_reached` (not recorded)                         |
+| `cutoff_soc_pct`         | End-of-discharge SoC the walk stops at                                               |
+| `reason`, `reason_kind`  | Why the state is unknown, see [When a sensor is unknown](#when-a-sensor-is-unknown)  |
+
+It is an estimate, not a backup guarantee:
+
+- It supplies the **whole** forecast house load. A backup output that feeds
+  only some circuits lasts longer.
+- It knows nothing of the inverter's backup power limit. A load above the
+  battery's maximum discharge power is counted at that power.
+- A forecast is a forecast. The walk has no margin on the load or the PV.
+- The walk ends before the first slot without a PV forecast or without a
+  plan, so before Solcast publishes tomorrow the answer reaches midnight only.
+
+### `sensor.hsem_battery_planned_minimum`
+
+The lowest SoC the plan in force reaches from now on. This is a different
+number from the one above: the plan imports from the grid, charges on cheap
+hours and keeps its reserves. The SoC now counts too, so a battery that only
+charges from here is at its minimum now.
+
+| Attribute               | Meaning                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `at`                    | When the plan reaches the minimum: now, or the end of a slot. The earliest on a tie |
+| `hours_until`           | Hours from now to `at` (not recorded)                                               |
+| `cutoff_soc_pct`        | End-of-discharge SoC, for comparison                                                |
+| `horizon_end`           | End of the last planned slot                                                        |
+| `reason`, `reason_kind` | Why the state is unknown, see [When a sensor is unknown](#when-a-sensor-is-unknown) |
+
+### When a battery runtime value is unknown
+
+| Reason                  | Sensor      | Meaning                                                                                                                                                           |
+| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no_plan`               | both        | No plan covers the time from now on: before the first cycle, in a forced working mode, with missing input entities, or while the house-load forecast is not ready |
+| `battery_state_unknown` | lasts until | The battery's SoC or rated capacity is not read                                                                                                                   |
+| `lasts_past_horizon`    | lasts until | The battery is not empty at the end of the plan. By design, nothing to do                                                                                         |
+
+---
+
 ## OCPP charger sensors
 
 Sensors providing live status and diagnostics for an OCPP-compliant EV charger connected via the integrated OCPP server. HSEM runs **one OCPP server per EV** (primary EV on port 9000 by default, second EV on port 9001). The primary sensors below are only created when `hsem_ocpp_enabled` is set; the `_second` variants exist only when the second EV is configured and the second OCPP server is enabled (issue #859).
@@ -2016,6 +2098,8 @@ Detects when the inverter is actively curtailing PV production.
 | `sensor.hsem_net_grid_balance`                   | Net Grid Balance                     | Export income minus import cost                                                             | Monetary (total)                                            |
 | `sensor.hsem_effective_discharge_floor_sensor`   | Effective Discharge Floor            | Current effective floor SoC                                                                 | Percentage                                                  |
 | `sensor.hsem_battery_efficiency_sensor`          | Battery Efficiency                   | Measured round trip, apparent efficiency per power step                                     | Percentage                                                  |
+| `sensor.hsem_battery_lasts_until`                | Battery Lasts Until                  | When the battery is empty with the forecast load and PV and no grid                         | Timestamp                                                   |
+| `sensor.hsem_battery_planned_minimum`            | Battery Planned Minimum              | Lowest SoC the plan in force reaches                                                        | Percentage                                                  |
 | `sensor.hsem_ocpp_charger_status_sensor`         | OCPP Charger Status                  | Charger connection/charging state                                                           | String                                                      |
 | `sensor.hsem_ocpp_charger_power_sensor`          | OCPP Charger Power                   | Live charging power                                                                         | kW                                                          |
 | `sensor.hsem_ocpp_charger_info_sensor`           | OCPP Charger Info                    | Vendor, model, firmware, serial                                                             | String                                                      |
