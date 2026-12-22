@@ -1734,9 +1734,9 @@ objective** as a linear term, so the LP itself optimises for it. Since issue
 for every slot:
 
 ```
-c_obj[ec[t]] −= V        (undiscounted)
-c_obj[ed[t]] += V
-⇒ terminal term = −V × Σ_t (ec[t] − ed[t]) = −V × (E_end − E_0)
+c_obj[ec[t]] −= w × V        w = d^T, the time discount of the horizon end
+c_obj[ed[t]] += w × V
+⇒ terminal term = −w × V × Σ_t (ec[t] − ed[t]) = −w × V × (E_end − E_0)
 ```
 
 `ec`/`ed` are DC-side and `soc[t] = soc[0] + Σ_{k≤t}(ec[k] − ed[k])`, so the
@@ -1815,10 +1815,46 @@ The MILP objective (`milp/_objective.py`) and `score_plan` (`cost_function.py`)
 both compute the term through the shared helper
 `cost_helpers.terminal_soc_value(charged, discharged, V)`, so the LP's
 decisions and the selector's score never diverge. The post-hoc
-`terminal_soc_credit` in the MILP diagnostics uses the same helper on the
-solved `Σec` and `Σed`.
+`terminal_soc_credit` in the MILP diagnostics uses the same helper and weight
+on the solved `Σec` and `Σed`.
 
-- **Undiscounted:** the term values a single point in time, the horizon end.
+- **Weighed at the horizon end (issue #1542):** the term values a single
+  point in time, the end of the last slot, `T` hours from `now`. Slot costs are
+  weighed by the time discount `d^t` (`time_discount_rate ^ hours_ahead`), so
+  the term takes the weight of its own point in time, `w = d^T`
+  (`cost_helpers.terminal_discount_factor`). `w` is `1.0` without a discount
+  or without a clock. It is one number for every slot, so the term stays
+  cycle-neutral.
+
+  From #1138 until #1542 the term was at full weight. A purchase late in the
+  horizon was then discounted and its end value was not: with `d = 0.995` a
+  kWh bought 28 hours ahead cost the objective 0.87 of its price and earned
+  the whole `V`. In the cycle reported in #1542 (no PV, prices to midnight 29
+  hours ahead, `V = 3.05`) the plan bought 4.29 kWh at 3.07–3.41 after its
+  last discharge, 1.25 more than the stored energy was worth. The same
+  mismatch kept energy in the battery late in the horizon that saved more
+  than `V`.
+
+  With `w = d^T` a purchase in slot `t` made only for the end state pays when
+  `p[t] / η_chg + cycle_cost < V × d^(T − t)`, which is at most `V`. A discharge
+  in slot `t` that lowers the end energy pays when
+  `η_dis × p[t] − cycle_cost > V × d^(T − t)`.
+
+  Closed loop, the planner run every hour for 30 days on DK1 prices
+  (`scripts/backtest_price_tail.py sim --weight 0`, the 15 kWh installation of
+  the recorded cycle, realised cost in DKK, equal stored energy at the end):
+
+  | Days                     | Horizon | PV  | Full weight | `w = d^T` |
+  | ------------------------ | ------- | --- | ----------: | --------: |
+  | 2026-09-20 to 2026-10-19 | 24 h    | no  |     1643.58 |   1640.76 |
+  | 2026-09-20 to 2026-10-19 | 48 h    | no  |     1600.01 |   1600.03 |
+  | 2026-09-20 to 2026-10-19 | 24 h    | yes |     1413.28 |   1411.06 |
+  | 2026-09-20 to 2026-10-19 | 48 h    | yes |     1369.85 |   1369.85 |
+  | 2026-10-20 to 2026-11-18 | 24 h    | no  |     2546.91 |   2544.88 |
+  | 2026-10-20 to 2026-11-18 | 48 h    | no  |     2518.57 |   2518.57 |
+
+  The plan changes more than the realised cost: most end-of-horizon purchases
+  were replanned before they ran, once the next day's prices were published.
 
 **Rolling-horizon check (issue #1138).** A cash-only simulation drove the
 real `run_planner` every hour for 7 days: day-ahead prices published at 13:00,
@@ -2034,8 +2070,8 @@ x86 box), where every solve is several times slower.
 - A tail carries one level: every slot is shifted or none is. A tail in
   which the shift would stop applying has no tail.
 - With the tail off (`w = 0`, or a weight that is not finite) the cost and
-  every slot of the plan equal the plan recorded from `origin/main`
-  (`tests/fixtures/terminal_tail_off_golden.json`).
+  every slot of the plan equal the recorded plan
+  (`tests/fixtures/terminal_tail_off_golden.json`, recorded again for #1542).
 - The explanation carries `terminal_price_tail.estimated == True` and the
   `terminal_value_from_estimated_price_tail` constraint exactly when a tail
   was used.
@@ -2808,8 +2844,8 @@ closed loop.
 #### Invariants for tests
 
 - Option off, or on without a load error history: the cost and every slot
-  equal the plan recorded from `origin/main`
-  (`tests/fixtures/load_reserve_off_golden.json`), and
+  equal the recorded plan
+  (`tests/fixtures/load_reserve_off_golden.json`, recorded again for #1542), and
   `resolve_load_reserve` returns before reading its inputs when off.
 - `σ = 0`, flat prices, or `Cu < 0.05 × R`: no row is added and the plan is
   the plan without the reserve.
@@ -3649,10 +3685,16 @@ stored energy at the single end value `V` (`replacement_price_per_kwh`), the
 same term the MILP objective optimises (issues #655/#657, #1138):
 
 ```text
-terminal_soc_value = Σ_t terminal_soc_value(charged[t], discharged[t], V)
-                   = Σ_t (batteries_discharged_kwh[t] − batteries_charged_kwh[t]) × V
-                   = (E_0 − E_end) × V
+terminal_soc_value = w × Σ_t terminal_soc_value(charged[t], discharged[t], V)
+                   = w × Σ_t (batteries_discharged_kwh[t] − batteries_charged_kwh[t]) × V
+                   = w × (E_0 − E_end) × V
 ```
+
+`w = d^T` is the time discount of the horizon end
+(`cost_helpers.terminal_discount_factor`, issue #1542), `1.0` when
+`time_discount_rate = 1.0` or `score_plan` is called without `now`. The MILP
+objective applies the same weight, and `PlanCostBreakdown.terminal_soc_value`
+is the weighed term, as it enters `score`.
 
 Both sides call the shared helper `cost_helpers.terminal_soc_value()`, so the
 selector's score always matches what the LP optimised for. With the estimated
@@ -3762,6 +3804,12 @@ the tariff is off. See
 - (issue #1138) A charge → discharge or discharge → recharge cycle that
   leaves the end energy unchanged adds zero to `terminal_soc_value` and to the
   MILP objective's terminal term, whatever the slot prices.
+- (issue #1542) With a time discount, `terminal_soc_value` and the MILP
+  objective's terminal coefficients carry the weight `d^T` of the horizon end.
+  A grid purchase whose only use is a higher end SoC is not planned at a price
+  per stored kWh above `V`, and stored energy that saves more than `V` is used
+  however late in the horizon. With `time_discount_rate = 1.0` the weight is
+  `1.0`.
 - (issue #752) When `battery_export_min_price > 0` and a slot's raw
   `export_price` is strictly below this floor, the MILP never schedules
   intentional battery-to-grid export on that slot — `grid_export_kwh` may

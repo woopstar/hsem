@@ -209,6 +209,7 @@ class PlanCostBreakdown:
         terminal_soc_value:
             Net change in stored energy valued at the single end value
             ``V`` (``replacement_price_per_kwh``): ``(E_0 − E_end) × V``,
+            weighed by the time discount of the horizon end (issue #1542),
             the same term as the MILP objective's (issue #1138).  Negative
             (credit) when the plan ends with more stored energy than it
             started with; positive (penalty) when it ends with less.

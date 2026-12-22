@@ -34,6 +34,7 @@ from custom_components.hsem.planner.candidate_generator import (
 from custom_components.hsem.planner.candidates._mutations import _copy_slots
 from custom_components.hsem.planner.cost_function import CostWeights, score_plan
 from custom_components.hsem.planner.cost_helpers import (
+    terminal_discount_factor,
     terminal_end_value_from_last_day,
 )
 from custom_components.hsem.planner.milp_optimizer import is_scipy_available, solve_milp
@@ -587,12 +588,14 @@ def test_milp_terminal_soc_matches_score_plan_with_varying_prices():
 
     score_plan()'s terminal-SoC term must equal the term solve_milp()
     optimised.  Both value net stored energy at one end value ``V`` through
-    ``cost_helpers.terminal_soc_value``, so over the horizon the term is
-    ``(E_0 − E_end) × V``.  The import prices vary above and below ``V``:
+    ``cost_helpers.terminal_soc_value``, weighed by the time discount of the
+    horizon end (issue #1542), so over the horizon the term is
+    ``w × (E_0 − E_end) × V``.  The import prices vary above and below ``V``:
     there the pre-#1138 per-slot caps give a different number (−3.0 instead
     of −4.0 for this plan), which a flat price would hide.
     """
     end_value = 1.00
+    rate = 0.995
     slots = [
         _make_slot(hour=0, import_price=0.20, consumption_kwh=0.0),
         _make_slot(hour=1, import_price=2.00, consumption_kwh=0.0),
@@ -610,6 +613,7 @@ def test_milp_terminal_soc_matches_score_plan_with_varying_prices():
         charge_efficiency_pct=100.0,
         discharge_efficiency_pct=100.0,
         replacement_price_per_kwh=end_value,
+        time_discount_rate=rate,
     )
     assert milp_result is not None, "MILP must return a solution"
     result, diag = milp_result
@@ -630,11 +634,13 @@ def test_milp_terminal_soc_matches_score_plan_with_varying_prices():
     discharged = sum(s.batteries_discharged_kwh for s in result)
     # Buying at 0.20 is worth V = 1.00 at the end: the LP fills the battery.
     assert charged - discharged == pytest.approx(4.0, abs=1e-6)
-    expected = (discharged - charged) * end_value
+    end_weight = terminal_discount_factor(result, _NOW, rate)
+    assert 0.9 < end_weight < 1.0
+    expected = end_weight * (discharged - charged) * end_value
 
     bd = score_plan(
         result,
-        CostWeights(cycle_cost_per_kwh=0.0),
+        CostWeights(cycle_cost_per_kwh=0.0, time_discount_rate=rate),
         slot_duration_hours=1.0,
         now=_NOW,
         initial_battery_kwh=5.0,
@@ -643,7 +649,7 @@ def test_milp_terminal_soc_matches_score_plan_with_varying_prices():
 
     assert bd.terminal_soc_value == pytest.approx(expected, abs=1e-6), (
         f"score_plan terminal_soc_value {bd.terminal_soc_value:.6f} does not "
-        f"match (E_0 − E_end) × V = {expected:.6f} -- cost_function.py and "
+        f"match w × (E_0 − E_end) × V = {expected:.6f} -- cost_function.py and "
         f"the MILP objective have diverged (issues #657, #1138)."
     )
     assert diag["terminal_soc_credit"] == pytest.approx(expected, abs=1e-4)

@@ -143,7 +143,7 @@ power limit in kW, and $w_{grid}$ is the penalty weight per excess kWh.
 ### Terminal SoC value (opportunity cost)
 
 $$
-V_{terminal} = (E_{initial} - E_{final}) \cdot p_{replacement}
+V_{terminal} = w \cdot (E_{initial} - E_{final}) \cdot p_{replacement}
 $$
 
 Where:
@@ -151,6 +151,7 @@ Where:
 - $E_{initial}$ = stored battery energy above the discharge floor at the start of the horizon (kWh)
 - $E_{final}$ = stored battery energy above the discharge floor at the end of the horizon (kWh)
 - $p_{replacement}$ = the end value $V$ of one stored kWh after the horizon (issue #1138)
+- $w = d^{T}$ = the time discount of the horizon end, $T$ hours ahead (issue #1542); $w = 1$ without a time discount
 
 **Sign convention:**
 
@@ -163,9 +164,13 @@ $$
 
 The term depends only on $E_{final} - E_{initial}$, so a charge/discharge cycle
 inside the horizon that leaves the end energy unchanged adds zero. The MILP
-objective applies the same value as $-V$ on every charge variable and $+V$ on
-every discharge variable, through the shared helper
-`cost_helpers.terminal_soc_value`.
+objective applies the same value as $-w V$ on every charge variable and $+w V$
+on every discharge variable, through the shared helpers
+`cost_helpers.terminal_soc_value` and `cost_helpers.terminal_discount_factor`.
+Slot costs in the score are weighed by $d^{t}$, so the term carries the weight
+of the point in time it values. At full weight a purchase late in the horizon
+was discounted and its end value was not, and the plan bought energy at a price
+above $V$ only to end full (issue #1542).
 
 $V$ is estimated from the last known day of prices, standing in for the unknown
 day after the horizon:

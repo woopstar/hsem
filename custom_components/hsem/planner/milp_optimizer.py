@@ -667,6 +667,9 @@ def solve_milp(
         ec_sol=ec_sol,
         ed_sol=ed_sol,
         replacement_price_per_kwh=replacement_price_per_kwh,
+        slots=slots,
+        now=now,
+        time_discount_rate=time_discount_rate,
     )
 
     # Pre-compute curtailment solution (needed by both write-out and diagnostics)

@@ -14,6 +14,7 @@ from custom_components.hsem.planner.cost_helpers import (
     charge_timing_cost,
     charge_timing_rate,
     pv_above_house_load_kwh,
+    terminal_discount_factor,
     terminal_soc_value,
 )
 from custom_components.hsem.utils.units import hours_ahead
@@ -121,15 +122,21 @@ def _build_objective(
     p_exp_net = p_exp - export_fee_per_kwh if export_fee_per_kwh > 1e-9 else p_exp
 
     # Terminal-SoC term (issue #1138): one end value V on net stored energy,
-    # undiscounted because it values a single point in time, the horizon end.
+    # weighed by the time discount of the horizon end, the point in time it
+    # values (issue #1542).  The weight is the same for every slot.
     # ec/ed are DC-side and soc[t] = soc[0] + Σ(ec − ed), so the objective
     # gains −V × (E_end − E_0): a cycle inside the horizon that leaves the
     # end energy unchanged nets to zero and is decided on cash and cycle
     # cost alone.  Per-slot premiums (#638/#655, #694, #592) did not cancel
     # across a cycle (issue #1118).  Shared with score_plan via
     # terminal_soc_value so the selector scores what the LP optimised.
-    terminal_charge_coef = terminal_soc_value(1.0, 0.0, replacement_price_per_kwh)
-    terminal_discharge_coef = terminal_soc_value(0.0, 1.0, replacement_price_per_kwh)
+    end_weight = terminal_discount_factor(slots, now, time_discount_rate)
+    terminal_charge_coef = end_weight * terminal_soc_value(
+        1.0, 0.0, replacement_price_per_kwh
+    )
+    terminal_discharge_coef = end_weight * terminal_soc_value(
+        0.0, 1.0, replacement_price_per_kwh
+    )
 
     p_imp_max = float(np.max(p_imp_obj)) if m > 0 else 0.1
     use_discount = time_discount_rate < 1.0 - 1e-9
