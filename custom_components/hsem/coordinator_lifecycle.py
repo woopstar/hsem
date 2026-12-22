@@ -26,6 +26,7 @@ from custom_components.hsem.coordinator_helpers import (
 from custom_components.hsem.coordinator_price_history import (
     init_price_history_tracker,
 )
+from custom_components.hsem.coordinator_settings_replay import cancel_settings_replay
 from custom_components.hsem.coordinator_state import (
     CoordinatorSharedState,
 )
@@ -275,6 +276,9 @@ class CoordinatorLifecycleMixin(CoordinatorSharedState):
         # A what-if replay stops before its next solve, and its executor is
         # shut down.
         shutdown_what_if()
+
+        # So does a nightly settings replay (issue #1530).
+        cancel_settings_replay(self)
 
         # Clear retained live-power state (window, replan budget, source
         # signature) so a stale estimate cannot survive teardown.

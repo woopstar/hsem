@@ -27,7 +27,7 @@ from custom_components.hsem.planner.hindsight_oracle import HindsightBattery
 from custom_components.hsem.planner.hindsight_scoring import SiteLimits
 from custom_components.hsem.planner.milp_optimizer import is_scipy_available
 from custom_components.hsem.utils.datetime_utils import slot_key
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from custom_components.hsem.utils.recommendations import Recommendations
 from tests.backtest.actuals import Actuals
 from tests.backtest.attribution import (
@@ -103,7 +103,7 @@ def _cycles(pv_forecast: list[float], hours: range = range(24)) -> list[dict[str
         {
             "hsem_version": "test",
             "dump_timestamp": (_MIDNIGHT + timedelta(hours=h, minutes=5)).isoformat(),
-            "planner_input": _planner_input_to_dict(
+            "planner_input": planner_input_to_dict(
                 _planner_input(_MIDNIGHT + timedelta(hours=h, minutes=2), pv_forecast)
             ),
         }

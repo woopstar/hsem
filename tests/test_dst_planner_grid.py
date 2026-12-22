@@ -38,7 +38,7 @@ from custom_components.hsem.models.planner_input import PlannerInput
 from custom_components.hsem.models.sensor_config import SensorConfig
 from custom_components.hsem.planner import run_planner
 from custom_components.hsem.planner.engine_population import _parse_now
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from tests.planner.fixtures import make_winter_day_input
 
 _TZ = ZoneInfo("Europe/Copenhagen")
@@ -192,7 +192,7 @@ class TestParseNow:
 def test_time_zone_survives_the_diagnostics_dump() -> None:
     """Diagnostics dumps carry ``time_zone`` so a replay plans the same grid."""
     now = datetime(2026, 10, 25, 12, 0, tzinfo=_TZ)
-    dumped = _planner_input_to_dict(_planner_input(now, _priced_recs(now)))
+    dumped = planner_input_to_dict(_planner_input(now, _priced_recs(now)))
 
     assert dumped["time_zone"] == "Europe/Copenhagen"
     assert dumped["now_iso"] == "2026-10-25T12:00:00+01:00"

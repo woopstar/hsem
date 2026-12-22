@@ -25,7 +25,7 @@ from custom_components.hsem.models.load_error_profile import (
 )
 from custom_components.hsem.models.planner_input import PlannerInput
 from custom_components.hsem.models.prediction_record import PredictionRecord
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from custom_components.hsem.utils.forecast_tracker import ForecastTracker
 from custom_components.hsem.utils.prediction_tracker import PredictionTracker
 from tests.backtest.replay import planner_input_from_dict
@@ -289,7 +289,7 @@ class TestSerialisation:
         profile = LoadErrorProfile(errors={0: 0.125, 15: -0.25, 60: 0.5})
         original = PlannerInput(load_reserve_enabled=True, load_error_profile=profile)
 
-        raw = _planner_input_to_dict(original)
+        raw = planner_input_to_dict(original)
         rebuilt, report = planner_input_from_dict(
             {"planner_input": raw}, solver_time_limit_s=None
         )
@@ -298,7 +298,7 @@ class TestSerialisation:
         assert report.is_faithful, report.describe()
         assert rebuilt.load_reserve_enabled is True
         assert rebuilt.load_error_profile == profile
-        assert _planner_input_to_dict(PlannerInput())["load_error_profile"] is None
+        assert planner_input_to_dict(PlannerInput())["load_error_profile"] is None
 
 
 class TestPredictionHistory:

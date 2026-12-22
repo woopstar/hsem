@@ -30,6 +30,7 @@ it from the config entry and passes it to the relevant entity constructors.
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, override
@@ -98,6 +99,9 @@ from custom_components.hsem.models.planner_output import PlannerOutput
 from custom_components.hsem.models.price_history_tracker import PriceHistoryTracker
 from custom_components.hsem.models.savings_tracker import SavingsTracker
 from custom_components.hsem.models.sensor_config import SensorConfig
+from custom_components.hsem.models.settings_replay_history import (
+    SettingsReplayHistory,
+)
 from custom_components.hsem.models.state_snapshot import StateSnapshot
 from custom_components.hsem.models.what_if_history import WhatIfHistory
 from custom_components.hsem.planner.ev_planner import EVChargingPlan
@@ -368,6 +372,10 @@ class HSEMDataUpdateCoordinator(
         self._performance_task: asyncio.Task | None = None
         # Recorded days for the what_if service (issue #1432).
         self._what_if_history: WhatIfHistory = WhatIfHistory()
+        # Recorded planner cycles and the nightly settings replay (issue #1530).
+        self._settings_replay_history: SettingsReplayHistory = SettingsReplayHistory()
+        self._settings_replay_task: asyncio.Task | None = None
+        self._settings_replay_cancel: threading.Event | None = None
         # Last slot end time accumulated from planner output (prevents double-counting).
         self._daily_plan_last_accumulated: datetime | None = None
         # Timestamp of the last actual-energy accumulation cycle.

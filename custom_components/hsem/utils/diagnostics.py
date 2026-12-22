@@ -176,17 +176,17 @@ def _serialise_value(value: Any) -> Any:
     return repr(value)
 
 
-def _planner_input_to_dict(inp: PlannerInput) -> dict[str, Any]:
+def planner_input_to_dict(inp: PlannerInput) -> dict[str, Any]:
     """Convert a :class:`PlannerInput` to a JSON-safe dictionary.
 
     Datetime/date fields are serialised to ISO-8601 strings.  The
     ``solar_corrector`` object is replaced with a placeholder because it is
     not serialisable and is not needed to reproduce planner logic offline.
 
-    The inverse lives in ``tests/backtest/replay.py`` (issue #1037), which
-    replays a recorded cycle offline.  Grep both together when a
-    ``PlannerInput`` field is added or removed: the backtest corpus stops
-    round-tripping when they disagree.
+    The inverse is ``utils/planner_input_codec.py``, used by the backtest
+    harness (issue #1037) and by the nightly settings replay (issue #1530).
+    Grep both together when a ``PlannerInput`` field is added or removed: the
+    backtest corpus stops round-tripping when they disagree.
 
     Args:
         inp: The planner input to serialise.
@@ -503,7 +503,7 @@ def build_diagnostics_dump(
         scalar is an exact built-in type, so ``orjson`` — which Home Assistant
         uses for service responses — can encode it.
     """
-    input_dict = _planner_input_to_dict(planner_input)
+    input_dict = planner_input_to_dict(planner_input)
     # Redact any entity-id strings that snuck into the extra dict.
     input_dict = redact_dict(input_dict)
 

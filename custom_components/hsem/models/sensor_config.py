@@ -435,6 +435,8 @@ class SensorConfig:
     terminal_price_tail_enabled: bool = False
     # Pre-peak reserve for load-forecast uncertainty (issue #1361).
     load_reserve_enabled: bool = False
+    # Nightly replay that recommends planner settings (issue #1530).
+    settings_replay_enabled: bool = False
     # Capacity tariff (issue #1535): tariff per kW of monthly import peak and
     # year, the capacity billed whatever the peak, the room kept below the
     # billable peak, and the meter's optional monthly peak sensor.

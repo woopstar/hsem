@@ -264,6 +264,20 @@ def get_solcast_likelihood_selector_entity_id() -> str:
     return f"select.{s(get_solcast_likelihood_selector_key())}"
 
 
+def get_settings_recommendation_sensor_unique_id(entry_id: str) -> str:
+    """Return a unique ID for the settings-recommendation sensor (issue #1530).
+
+    Args:
+        entry_id (str): The config entry ID for uniqueness across entries.
+    """
+    return f"{DOMAIN}_{entry_id}_settings_recommendation_sensor"
+
+
+def get_settings_recommendation_sensor_entity_id() -> str:
+    """Return the entity_id for the settings-recommendation sensor."""
+    return f"sensor.{s(f'{DOMAIN}_settings_recommendation')}"
+
+
 def get_applier_status_sensor_unique_id(entry_id: str) -> str:
     """Return a unique ID for the applier-status sensor.
 

@@ -542,6 +542,7 @@ The history files, by their key under `history`:
 | `hsem_price_history.json`       | Recorded prices for the price profile (version 2) |
 | `hsem_what_if_history.json`     | Recorded days for `hsem.what_if` (version 2)      |
 | `hsem_charge_rate.json`         | Grid charge power per battery temperature (#1513) |
+| `hsem_settings_replay.json`     | Planner cycles and replayed days (#1530)          |
 
 A file is `null` when it does not exist yet.
 

@@ -43,7 +43,7 @@ from zoneinfo import ZoneInfo
 from custom_components.hsem.models.planner_input import PlannerInput
 from custom_components.hsem.models.planner_output import PlannerOutput
 from custom_components.hsem.planner.engine_core import run_planner
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from custom_components.hsem.utils.recommendations import SENTINEL_RECS
 from tests.backtest.actuals import ACTUALS_SCHEMA, ENERGY_SERIES
 from tests.backtest.invariants import check_invariants, format_violations
@@ -599,7 +599,7 @@ def refresh_payload(
     if report.malformed_datetimes:
         return f"unparseable {sorted(report.malformed_datetimes)}"
 
-    defaults = _planner_input_to_dict(PlannerInput())
+    defaults = planner_input_to_dict(PlannerInput())
     planner_input = payload["planner_input"]
     filled = {name: defaults[name] for name in report.missing}
     planner_input.update(copy.deepcopy(filled))

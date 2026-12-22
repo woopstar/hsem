@@ -16,6 +16,7 @@ assigns and is never instantiated.
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -56,6 +57,9 @@ from custom_components.hsem.models.planner_output import PlannerOutput
 from custom_components.hsem.models.price_history_tracker import PriceHistoryTracker
 from custom_components.hsem.models.savings_tracker import SavingsTracker
 from custom_components.hsem.models.sensor_config import SensorConfig
+from custom_components.hsem.models.settings_replay_history import (
+    SettingsReplayHistory,
+)
 from custom_components.hsem.models.state_snapshot import StateSnapshot
 from custom_components.hsem.models.what_if_history import WhatIfHistory
 from custom_components.hsem.planner.ev_planner import EVChargingPlan
@@ -189,6 +193,9 @@ class CoordinatorSharedState(_Base):
     _previous_planner_winner_name: str | None
     _previous_planner_winner_score: float
     _savings_tracker: SavingsTracker
+    _settings_replay_cancel: threading.Event | None
+    _settings_replay_history: SettingsReplayHistory
+    _settings_replay_task: asyncio.Task | None
     _snapshot: StateSnapshot | None
     _solar_corrector: SolarForecastCorrector
     _timer_interval: timedelta | None

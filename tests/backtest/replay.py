@@ -1,19 +1,11 @@
 """Rebuild a :class:`PlannerInput` from an HSEM diagnostics dump (issue #1037).
 
-``utils/diagnostics.py::_planner_input_to_dict`` serialises the planner input
+``utils/diagnostics.py::planner_input_to_dict`` serialises the planner input
 with ``asdict()``, nulling only ``solar_corrector`` (a runtime object its own
-docstring records as "not needed to reproduce planner logic offline").  This
-module is the inverse, so a real production cycle can be replayed against the
-current code.
-
-Three things do not survive ``asdict()`` + JSON on their own and are rebuilt
-here:
-
-* the nested ``HourlyConsumptionAverage`` / ``LoadForecastSlot`` /
-  ``PricePoint`` / ``SolcastSlot`` lists, which arrive as plain dicts;
-* the ``datetime`` fields (EV deadlines and charger-power holds), which arrive
-  as ISO-8601 strings;
-* ``solar_corrector``, which is pinned back to ``None``.
+docstring records as "not needed to reproduce planner logic offline").  The
+inverse is ``utils/planner_input_codec.py``, which the on-device settings
+replay shares (issue #1530); this module wraps it for diagnostics payloads, so
+a real production cycle can be replayed against the current code.
 
 Everything the shim could not map is reported on :class:`ReplayReport` rather
 than dropped quietly, because a replay that silently loses an input produces
@@ -24,20 +16,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass, fields
-from datetime import datetime
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from custom_components.hsem.models.hourly_consumption_average import (
-    HourlyConsumptionAverage,
-)
-from custom_components.hsem.models.load_error_profile import LoadErrorProfile
-from custom_components.hsem.models.load_forecast_slot import LoadForecastSlot
 from custom_components.hsem.models.planner_input import PlannerInput
-from custom_components.hsem.models.price_point import PricePoint
-from custom_components.hsem.models.price_profile import PriceProfile
-from custom_components.hsem.models.solcast_slot import SolcastSlot
+from custom_components.hsem.utils.planner_input_codec import (
+    DATETIME_FIELDS,
+    planner_input_from_json,
+)
 
 __all__ = [
     "BACKTEST_SOLVER_TIME_LIMIT_S",
@@ -48,32 +35,6 @@ __all__ = [
     "load_planner_input",
     "planner_input_from_dict",
 ]
-
-#: Nested dataclass lists that ``asdict()`` flattened into lists of dicts.
-_NESTED: dict[str, type[Any]] = {
-    "consumption_averages": HourlyConsumptionAverage,
-    "load_forecast_slots": LoadForecastSlot,
-    "price_points": PricePoint,
-    "solcast_slots": SolcastSlot,
-}
-
-
-def _datetime_field_names() -> frozenset[str]:
-    """Return every ``PlannerInput`` field annotated as a ``datetime``.
-
-    Derived from the dataclass rather than hard-coded so that a datetime field
-    added to ``PlannerInput`` later cannot silently start replaying as a raw
-    ISO string.  ``PlannerInput`` uses ``from __future__ import annotations``,
-    so ``Field.type`` is the annotation source text.
-
-    Returns:
-        The names of all datetime-annotated fields.
-    """
-    return frozenset(f.name for f in fields(PlannerInput) if "datetime" in str(f.type))
-
-
-#: Fields serialised as ISO-8601 strings that must be parsed back.
-DATETIME_FIELDS: frozenset[str] = _datetime_field_names()
 
 
 @dataclass
@@ -135,47 +96,6 @@ class ReplayReport:
         return "\n".join(lines)
 
 
-def _build_nested(cls: type[Any], rows: list[Any]) -> tuple[list[Any], list[str]]:
-    """Rebuild one nested dataclass list, reporting keys the class lacks.
-
-    Args:
-        cls: The nested dataclass to instantiate.
-        rows: The serialised rows, each a dict of field name to value.
-
-    Returns:
-        The rebuilt objects and the sorted set of keys no longer defined on
-        ``cls``.
-    """
-    known = {f.name for f in fields(cls)}
-    dicts = [row for row in rows if isinstance(row, dict)]
-    dropped = sorted({k for row in dicts for k in row if k not in known})
-    built = [cls(**{k: v for k, v in row.items() if k in known}) for row in dicts]
-    return built, dropped
-
-
-def _parse_datetime(value: Any) -> tuple[datetime | None, str | None]:
-    """Parse one serialised datetime field.
-
-    Args:
-        value: The raw value from the dump — ``None``, an ISO-8601 string, or
-            (when a caller handed the shim an already-rebuilt payload) a
-            ``datetime``.
-
-    Returns:
-        A ``(parsed, malformed)`` pair.  Exactly one element is ``None``:
-        ``malformed`` carries the raw value's ``repr`` when it could not be
-        parsed.
-    """
-    if value is None or isinstance(value, datetime):
-        return value, None
-    if isinstance(value, str):
-        try:
-            return datetime.fromisoformat(value), None
-        except ValueError:
-            return None, value
-    return None, repr(value)
-
-
 #: Solver time limit for replays.  Production caps HiGHS at 2 s by default and
 #: accepts the best feasible solution found by then; a real cycle can take 1.5 s
 #: on an idle machine, so on a busy one the same input yields a worse,
@@ -209,47 +129,18 @@ def planner_input_from_dict(
     Raises:
         KeyError: If the payload carries no ``planner_input`` section.
     """
-    raw = dump["planner_input"]
-
-    known = {f.name for f in fields(PlannerInput)}
-    kwargs: dict[str, Any] = {}
-    dropped_nested: dict[str, list[str]] = {}
-    malformed: dict[str, str] = {}
-
-    for key, value in raw.items():
-        if key not in known:
-            continue
-        if key in _NESTED and isinstance(value, list):
-            built, nested_dropped = _build_nested(_NESTED[key], value)
-            kwargs[key] = built
-            if nested_dropped:
-                dropped_nested[key] = nested_dropped
-        elif key == "price_profile" and isinstance(value, dict):
-            kwargs[key] = PriceProfile.from_dict(value)
-        elif key == "load_error_profile" and isinstance(value, dict):
-            kwargs[key] = LoadErrorProfile.from_dict(value)
-        elif key in DATETIME_FIELDS:
-            parsed, bad = _parse_datetime(value)
-            kwargs[key] = parsed
-            if bad is not None:
-                malformed[key] = bad
-        else:
-            kwargs[key] = value
-
-    # The solar corrector is a runtime object the dump deliberately nulls out.
-    kwargs["solar_corrector"] = None
-    if solver_time_limit_s is not None:
-        kwargs["planner_solver_time_limit_s"] = solver_time_limit_s
-
+    decoded = planner_input_from_json(
+        dump["planner_input"], solver_time_limit_s=solver_time_limit_s
+    )
     report = ReplayReport(
-        dropped=sorted(k for k in raw if k not in known),
-        missing=sorted(k for k in known if k not in raw),
-        dropped_nested=dropped_nested,
-        malformed_datetimes=malformed,
+        dropped=list(decoded.dropped),
+        missing=list(decoded.missing),
+        dropped_nested=dict(decoded.dropped_nested or {}),
+        malformed_datetimes=dict(decoded.malformed_datetimes or {}),
         source_version=str(dump.get("hsem_version", "unknown")),
         dump_timestamp=str(dump.get("dump_timestamp", "unknown")),
     )
-    return PlannerInput(**kwargs), report
+    return decoded.planner_input, report
 
 
 def load_dump(path: str | Path) -> dict[str, Any]:

@@ -79,7 +79,7 @@ from custom_components.hsem.utils.degraded_mode import (
     classify_degraded_mode,
     hardware_writes_allowed,
 )
-from custom_components.hsem.utils.diagnostics import _planner_input_to_dict
+from custom_components.hsem.utils.diagnostics import planner_input_to_dict
 from custom_components.hsem.utils.recommendations import Recommendations
 from tests.backtest.conftest import corpus_paths
 from tests.backtest.replay import planner_input_from_dict
@@ -1801,12 +1801,12 @@ class TestDiagnosticsRoundTrip:
         with_profile = PlannerInput(now_iso=_MONDAY.isoformat(), price_profile=profile)
         without = PlannerInput(now_iso=_MONDAY.isoformat())
 
-        dumped = json.loads(json.dumps(_planner_input_to_dict(with_profile)))
+        dumped = json.loads(json.dumps(planner_input_to_dict(with_profile)))
         replayed, report = planner_input_from_dict({"planner_input": dumped})
 
         assert replayed.price_profile == profile
         assert report.is_faithful
-        assert _planner_input_to_dict(without)["price_profile"] is None
+        assert planner_input_to_dict(without)["price_profile"] is None
 
 
 class TestHourlyPrices:

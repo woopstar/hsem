@@ -84,6 +84,16 @@ def _get_what_if_history(
     return history
 
 
+def _get_settings_replay_history(
+    coordinator: CoordinatorSharedState,
+) -> Persistable | None:
+    """Return the settings replay history only once its history file is set."""
+    history = coordinator._settings_replay_history
+    if not history.history_file:
+        return None
+    return history
+
+
 def _get_prediction_tracker(
     coordinator: CoordinatorSharedState,
 ) -> Persistable | None:
@@ -143,6 +153,7 @@ TRACKER_REGISTRY: dict[str, Callable[[CoordinatorSharedState], Persistable | Non
     "_efficiency_learner": _get_efficiency_learner,
     "_charge_rate_learner": _get_charge_rate_learner,
     "_what_if_history": _get_what_if_history,
+    "_settings_replay_history": _get_settings_replay_history,
 }
 
 

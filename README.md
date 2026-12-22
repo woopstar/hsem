@@ -58,6 +58,7 @@
 - **Savings tracker** — actual vs missed savings with 90-day rolling log
 - **Performance sensors** — how much of the achievable savings the last 24 hours captured, the actual benefit and the missed opportunity, scored against perfect hindsight, whether it was lost in battery dispatch or in PV surplus handling, and how well EV charging was timed (plus 7- and 30-day figures)
 - **What-if service** — `hsem.what_if` replays the recorded days with another battery size, power, efficiency or cycle cost and returns the difference and the payback time. Read-only
+- **Settings recommendation (experimental)** — an opt-in nightly replay of the day that just ended, with the estimated price tail and the load forecast reserve each on and off. `sensor.hsem_settings_recommendation` reports which value would have been cheaper on the home's own days. It never changes a setting
 - **Prediction accuracy scorecard** — 7-day and 30-day SoC MAE, solar MAPE, action mix
 - **Daily plan-vs-actual tracking** — compares planned and actual energy flows
 
