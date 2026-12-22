@@ -42,7 +42,9 @@ Selector-only terms (added on top of ``total_cost`` to produce ``score``):
    ``V`` (``replacement_price_per_kwh``, issue #1138): each slot adds
    ``(batteries_discharged_kwh − batteries_charged_kwh) × V``, so the sum is
    ``(E_0 − E_end) × V`` and a cycle that leaves the end energy unchanged
-   adds nothing.  Computed through ``cost_helpers.terminal_soc_value``, the
+   adds nothing.  With a time discount the sum takes the weight of the
+   horizon end (issue #1542).  Computed through
+   ``cost_helpers.terminal_soc_value``, the
    helper the MILP objective also uses, so the selector's score matches what
    the LP optimised for.
 8. **Battery target penalty** — the house-battery target shortfall at the
@@ -89,6 +91,7 @@ from custom_components.hsem.planner.cost_helpers import (
     charge_timing_cost,
     charge_timing_rate,
     pv_above_house_load_kwh,
+    terminal_discount_factor,
     terminal_soc_value,
 )
 from custom_components.hsem.planner.cost_types import (  # noqa: F401
@@ -399,7 +402,7 @@ def score_plan(
                     grid_limit_penalty += pen
                     grid_limit_penalty_disc += pen * discount
 
-        # 7. Terminal-SoC value (selector-only, undiscounted): net stored
+        # 7. Terminal-SoC value (selector-only): net stored
         #    energy at the single end value V, through the same helper the
         #    MILP objective uses (issue #1138).  Gated on initial_battery_kwh
         #    as well to keep the documented enablement contract: the term
@@ -410,6 +413,12 @@ def score_plan(
                 slot.batteries_discharged_kwh,
                 replacement_price_per_kwh,
             )
+
+    # The end value is in the money of the horizon end, so it takes that
+    # point's time discount, like the MILP objective's term (issue #1542).
+    terminal_soc_value_total *= terminal_discount_factor(
+        slots, now, weights.time_discount_rate
+    )
 
     # ``total_cost`` is money only — never includes synthetic penalties.
     total_cost = import_cost - export_revenue + conversion_loss_cost + cycle_cost_total

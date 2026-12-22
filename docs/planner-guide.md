@@ -1242,8 +1242,14 @@ ending SoC levels are compared fairly. It values the net change in stored
 energy at one end value `V` (issue #1138):
 
 ```text
-terminal_soc_value = (initial_kwh − final_kwh) × V
+terminal_soc_value = (initial_kwh − final_kwh) × V × w
 ```
+
+`w` is the time discount of the horizon end. The planner weighs every cost by
+how far ahead it lies (0.5 % per hour), so the end value is weighed the same
+way, at the horizon end (issue #1542). Without that the planner paid a
+discounted price late in the horizon for energy it valued in full, and bought
+energy above `V` only to end full.
 
 Emptying the battery is **not free**: the energy left at the end is worth what
 it saves after the horizon. `V` is the lower of two estimates taken from the

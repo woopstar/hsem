@@ -28,6 +28,7 @@ from custom_components.hsem.planner.battery_target import (
     target_penalty_per_kwh,
 )
 from custom_components.hsem.planner.cost_function import CostWeights, score_plan
+from custom_components.hsem.planner.cost_helpers import terminal_discount_factor
 from custom_components.hsem.planner.milp import _battery_target, _incumbent
 from custom_components.hsem.planner.milp._battery_target import (
     IMPORT_ZERO_TOLERANCE_KWH,
@@ -912,7 +913,7 @@ class TestPreferenceCost:
         assert report["stage2_cost"] == pytest.approx(published.total_cost, abs=1e-4)
 
     def test_terminal_soc_difference_is_reported_alongside(self) -> None:
-        """With an end value V, the 2 kWh still stored are credited at V."""
+        """With an end value V, the 2 kWh still stored are credited at w × V."""
         slots, now = _export_only_day()
         spec = _spec(slots, now, target_kwh=6.0, at=time(15, 0))
 
@@ -927,8 +928,10 @@ class TestPreferenceCost:
         report = diagnostics["battery_target"]
 
         assert report["stage2_status"] == "solved"
+        end_weight = terminal_discount_factor(slots, now, _WEIGHTS.time_discount_rate)
+        assert 0.9 < end_weight < 1.0
         assert report["terminal_soc_value_delta"] == pytest.approx(
-            -2.0 * 0.10, abs=2e-3
+            -2.0 * 0.10 * end_weight, abs=2e-3
         )
         # The money figure is not reduced by it.
         assert report["preference_cost"] == pytest.approx(

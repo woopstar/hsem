@@ -5,13 +5,18 @@ Extracted from ``solve_milp`` so the orchestrator remains under 30 KB.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 import numpy as np
 
 from custom_components.hsem.models.ev_config import EVConfig
 from custom_components.hsem.models.planned_slot import PlannedSlot
-from custom_components.hsem.planner.cost_helpers import terminal_soc_value
+from custom_components.hsem.planner.cost_helpers import (
+    terminal_discount_factor,
+    terminal_soc_value,
+)
 from custom_components.hsem.planner.milp._incumbent import SOLVE_OUTCOME_ATTR
 from custom_components.hsem.utils.logger import log_planner
 
@@ -22,21 +27,26 @@ def _compute_terminal_soc_credit(
     ec_sol: np.ndarray,  # type: ignore[type-arg]
     ed_sol: np.ndarray,  # type: ignore[type-arg]
     replacement_price_per_kwh: float | None,
+    slots: Sequence[PlannedSlot] = (),
+    now: datetime | None = None,
+    time_discount_rate: float = 1.0,
 ) -> float:
     """Return the diagnostic terminal-SoC term at end-of-horizon.
 
-    ``(E_0 − E_end) × V`` with ``E_end − E_0 = Σec − Σed``, computed through
-    ``cost_helpers.terminal_soc_value`` — the helper behind both the LP
-    objective's ``ec``/``ed`` coefficients and ``score_plan``'s
-    ``terminal_soc_value`` (issue #1138).  The solution already reflects
-    this valuation; this is a post-hoc consistency check for the diagnostics
-    dict, not a decision input.
+    ``w × (E_0 − E_end) × V`` with ``E_end − E_0 = Σec − Σed``, computed
+    through ``cost_helpers.terminal_soc_value`` — the helper behind both the
+    LP objective's ``ec``/``ed`` coefficients and ``score_plan``'s
+    ``terminal_soc_value`` (issue #1138).  ``w`` is the time discount of the
+    horizon end the objective applies (issue #1542), from *slots*, *now* and
+    *time_discount_rate*.  The solution already reflects this valuation; this
+    is a post-hoc consistency check for the diagnostics dict, not a decision
+    input.
     """
     charged_kwh = float(np.sum(ec_sol))
     discharged_kwh = float(np.sum(ed_sol))
-    terminal_soc_credit = terminal_soc_value(
-        charged_kwh, discharged_kwh, replacement_price_per_kwh
-    )
+    terminal_soc_credit = terminal_discount_factor(
+        slots, now, time_discount_rate
+    ) * terminal_soc_value(charged_kwh, discharged_kwh, replacement_price_per_kwh)
     log_planner(
         "debug",
         "[milp] Terminal-SoC credit: initial=%.3f  final=%.3f  end_value=%s  credit=%.4f",

@@ -938,15 +938,30 @@ scoring function.
 Canonical pattern for terminal-SoC valuation (issue #1138, cycle-neutral):
 
 ```python
-# One end value V on net stored energy, undiscounted:
-#   terminal term = −V × Σ(ec − ed) = −V × (E_end − E_0)
-# Both sides go through the shared helper, so the MILP and score_plan agree.
-terminal_charge_coef = terminal_soc_value(1.0, 0.0, replacement_price_per_kwh)
-terminal_discharge_coef = terminal_soc_value(0.0, 1.0, replacement_price_per_kwh)
+# One end value V on net stored energy, weighed by the time discount of the
+# horizon end (w = d^T, issue #1542), the same for every slot:
+#   terminal term = −w × V × Σ(ec − ed) = −w × V × (E_end − E_0)
+# Both sides go through the shared helpers, so the MILP and score_plan agree.
+end_weight = terminal_discount_factor(slots, now, time_discount_rate)
+terminal_charge_coef = end_weight * terminal_soc_value(1.0, 0.0, V)
+terminal_discharge_coef = end_weight * terminal_soc_value(0.0, 1.0, V)
 for t in range(m):
-    c_obj[ec_off + t] += terminal_charge_coef  # −V
-    c_obj[ed_off + t] += terminal_discharge_coef  # +V
+    c_obj[ec_off + t] += terminal_charge_coef  # −w × V
+    c_obj[ed_off + t] += terminal_discharge_coef  # +w × V
 ```
+
+**The terminal term takes the discount of the horizon end (issue #1542).**
+From #1138 until #1542 it was at full weight while slot costs were weighed by
+`d^t`. A purchase late in the horizon was discounted and its end value was
+not, so the plan bought energy at a price above `V` only to end full (reported
+on 7.2.0: 4.29 kWh at 3.07–3.41 against `V = 3.05`), and late in the horizon it
+kept energy that saved more than `V`. Any term that is compared with a
+discounted slot cost must sit on the same time basis. `score_plan` multiplies
+the summed term by the same `cost_helpers.terminal_discount_factor`, and
+`PlanCostBreakdown.terminal_soc_value` and the MILP diagnostics'
+`terminal_soc_credit` are the weighed term. Closed loop
+(`scripts/backtest_price_tail.py sim --weight 0`, two 30-day windows): realised
+cost fell by 0.1–0.2 % at a 24 h horizon and did not change at 48 h.
 
 `V` (passed as `replacement_price_per_kwh`) comes from
 `cost_helpers.terminal_end_value_from_last_day`:
