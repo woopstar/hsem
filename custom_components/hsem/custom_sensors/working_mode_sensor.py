@@ -38,12 +38,14 @@ from custom_components.hsem.custom_sensors.phase_charge_transition import (
     PhaseChargeTransitionMixin,
 )
 from custom_components.hsem.custom_sensors.recommendation_resolver import (
+    build_forced_recommendation,
     resolve_current_recommendation,
 )
 from custom_components.hsem.custom_sensors.working_mode_attributes import (
     build_working_mode_attributes,
 )
 from custom_components.hsem.entity import HSEMCoordinatorEntity, HSEMEntity
+from custom_components.hsem.utils.datetime_utils import now as hsem_now
 from custom_components.hsem.utils.degraded_mode import hardware_writes_allowed
 from custom_components.hsem.utils.inverter_verify import ApplyStatus, CycleApplySummary
 from custom_components.hsem.utils.logger import (
@@ -376,7 +378,9 @@ class HSEMWorkingModeSensor(
         - the degraded mode is ``Error`` (critical entities missing).
 
         A real-time slot override is applied via :func:`resolve_current_recommendation`
-        before issuing the hardware commands.
+        before issuing the hardware commands.  A forced working mode is
+        executed from :func:`build_forced_recommendation` instead: the
+        planner does not run then, so there is no planned slot (issue #1551).
 
         ``_write_phase_active`` is set for the duration of this call (issue
         #951) so ``_handle_coordinator_update`` knows a routine coordinator
@@ -403,6 +407,22 @@ class HSEMWorkingModeSensor(
 
             hourly_rec = data.hourly_recommendation
 
+            # A forced mode has no planned slot; execute the mode itself,
+            # without the plan's reserves or the real-time overrides.
+            forced_rec = build_forced_recommendation(
+                data.hourly_recommendations, live, cfg, hsem_now()
+            )
+            forced = forced_rec is not None
+            if forced_rec is not None:
+                hourly_rec = forced_rec
+                _LOGGER.debug(
+                    "Forced working mode: state=%s  "
+                    "batteries_charged_kwh=%.3f  batteries_discharged_kwh=%.3f",
+                    forced_rec.recommendation,
+                    forced_rec.batteries_charged_kwh,
+                    forced_rec.batteries_discharged_kwh,
+                )
+
             if hourly_rec is None:
                 self._clear_primary_grid_charge_transition()
 
@@ -410,7 +430,7 @@ class HSEMWorkingModeSensor(
             self._release_primary_grid_charge_ownership_if_safe(cfg, live)
 
             # Apply real-time override to the active slot.
-            if hourly_rec is not None:
+            if hourly_rec is not None and not forced:
                 resolve_current_recommendation(
                     hourly_rec,
                     live,
@@ -473,8 +493,10 @@ class HSEMWorkingModeSensor(
                         cfg,
                         live,
                         hourly_rec,
-                        data.current_required_battery,
-                        wait_mode_reserve_kwh=data.current_wait_mode_reserve,
+                        0.0 if forced else data.current_required_battery,
+                        wait_mode_reserve_kwh=(
+                            None if forced else data.current_wait_mode_reserve
+                        ),
                         primary_grid_charge_transition_reference_w=transition_reference_w,
                         primary_grid_charge_transition_timed_out=transition_timed_out,
                     )

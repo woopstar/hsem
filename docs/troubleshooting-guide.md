@@ -419,6 +419,12 @@ mode is invalid for your inverter, writes may fail.
 - **Fix:** Set to `auto` to restore normal planner control, or set a valid
   mode for your inverter.
 
+Up to and including 7.3.0-beta3 a forced mode changed the working-mode sensor's
+state but wrote nothing to the inverter: `sensor.hsem_applier_status_sensor`
+stayed on `skipped` with `total_writes: 0` (issue #1551). Update HSEM if a
+forced mode has no effect. Read-only mode and degraded mode `error` still block
+the writes of a forced mode.
+
 ---
 
 ## 5. Plan not changing

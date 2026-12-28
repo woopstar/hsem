@@ -13,12 +13,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from custom_components.hsem.utils.conversion import convert_to_float
+from custom_components.hsem.utils.conversion import convert_to_float, convert_to_int
 from custom_components.hsem.utils.degraded_mode import (
     DegradedMode,
     classify_degraded_mode,
 )
-from custom_components.hsem.utils.misc import combined_discharge_limit_w
+from custom_components.hsem.utils.misc import (
+    combined_discharge_limit_w,
+    resolve_max_discharge_power,
+)
 
 if TYPE_CHECKING:
     from custom_components.hsem.utils.phase_power import PhaseReading
@@ -283,6 +286,20 @@ class LiveState:
             self.huawei_batteries_max_discharge_power_limit_w,
             self.huawei_batteries_2_max_discharge_power_limit_w,
             second_configured=self.huawei_batteries_2_max_discharge_power_configured,
+        )
+
+    @property
+    def rated_max_discharge_power_w(self) -> int:
+        """Return the highest discharge power the battery can be commanded to.
+
+        The rated-capacity table value bounded by the discharging-power
+        entities' ``max`` (issue #1291), in Watts.  A capability, never the
+        commanded value.
+        """
+        rated_wh = convert_to_int(self.huawei_batteries_rated_capacity_wh)
+        return resolve_max_discharge_power(
+            rated_wh if rated_wh is not None else 0,
+            self.huawei_batteries_max_discharge_power_total_limit_w,
         )
 
     @property

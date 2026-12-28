@@ -245,6 +245,43 @@ No fixed-schedule capacity override exists. The former
 battery-schedule feature (#860/#873); the planner's current recommendation is
 kept when none of the three runtime rules above fires.
 
+#### Forced working mode (no planner run)
+
+While `select.hsem_force_working_mode` is not `auto` the planner does not run
+and the coordinator publishes no current-slot recommendation. The working-mode
+sensor then executes the forced mode itself, from
+`recommendation_resolver.build_forced_recommendation` (issue #1551):
+
+- The slot is a copy of the published slot that contains now, labelled with the
+  forced mode. The published slots stay unplanned.
+- The applier sizes its writes from a slot's planned energy, so the slot
+  carries the energy its label stands for, at full rate:
+  `batteries_charge_grid` charges at the lower of the maximum charging power
+  and the user's grid charge maximum power, bounded by what the main fuse
+  leaves above the live house load (the learned cold-charge power is not
+  applied); the discharge labels (`DISCHARGE_RECS`) discharge at the rated
+  maximum; every other label carries no battery energy and is executed as a
+  hold.
+- A forced `force_batteries_discharge` with no energy above the discharge
+  floor is executed as `batteries_wait_mode`, as the planner relabels such a
+  slot.
+- The runtime resolver above does not run: a forced mode is executed as
+  selected, also at a negative import price.
+- The reserves of the last plan are not applied: the applier gets a required
+  battery energy of 0 and no wait-mode reserve, so a forced
+  `batteries_wait_mode` is a strict hold whatever **Wait mode behaviour** says.
+- Every other gate is the applier's own, as for a planned slot of the same
+  label: read-only and degraded mode `error` block the writes, the phase
+  limiter (when enabled) caps a forced grid charge to the live per-phase
+  headroom, the EV discharge permission bounds the discharge cap of every
+  label except `force_batteries_discharge` and `force_export`, and the
+  Error-mode emergency stop treats a forced grid charge as HSEM's own.
+- The planned grid charge energy only reaches the inverter through the top-up
+  charge power and the phase limiter. With both off, a forced grid charge runs
+  at the inverter's own charging power, as a planned one does.
+- No EV charging is planned while a mode is forced; the EV overrides run in
+  the planner phase.
+
 ### Invariants for tests
 
 - The live slot of the MILP candidate never carries a `batteries_discharge_mode`
@@ -289,6 +326,16 @@ kept when none of the three runtime rules above fires.
   `import_price < 0` is False and EV is charging.
 - Priority 1 (negative price + profitable export → `force_export`) always
   beats priority 3 (EV charging) when it fires.
+- A forced working mode must reach the applier under its own label, for every
+  member of `USER_SELECTABLE_RECS`; a forced `batteries_charge_grid` slot must
+  carry a material `batteries_charged_kwh` while the main fuse leaves room
+  (issue #1551). Covered by `tests/sensors/test_forced_working_mode.py`.
+- A forced `batteries_charge_grid` slot must never carry more energy than the
+  main fuse allows above the live house load.
+- A forced working mode must NOT be changed by the runtime resolver, and must
+  NOT be executed with the last plan's required battery energy or wait-mode
+  reserve.
+- Read-only mode must block the writes of a forced working mode.
 - The runtime resolver must NOT relabel to `ev_smart_charging` when the EV is
   actively charging (live) but the planner allocated zero EV load for the slot
   (`ev_charger_calculated_power == 0` and `ev_second_charger_calculated_power == 0`
