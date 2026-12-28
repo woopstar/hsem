@@ -14,6 +14,7 @@ This module is purely decisional — no I/O, no hardware writes.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from datetime import datetime
 
@@ -29,7 +30,10 @@ from custom_components.hsem.utils.recommendations import (
     USER_SELECTABLE_RECS,
     Recommendations,
 )
-from custom_components.hsem.utils.units import slot_duration_hours
+from custom_components.hsem.utils.units import (
+    fuse_max_energy_per_slot_kwh,
+    slot_duration_hours,
+)
 
 
 def _fmt_live_w(power_w: float | None) -> str:
@@ -166,6 +170,39 @@ def resolve_current_recommendation(
         )
 
 
+def _forced_grid_charge_kwh(
+    cfg: SensorConfig,
+    live: LiveState,
+    slot_hours: float,
+) -> float:
+    """Return the energy a forced grid charge may take in one slot, in kWh.
+
+    The power the planner plans grid charging with before temperature — the
+    lower of the maximum charging power and the user's grid charge maximum
+    power — bounded by what the main fuse leaves above the live house load.
+    The planner bounds a planned charge by the same fuse limit, against the
+    forecast load.
+
+    Args:
+        cfg: Current sensor configuration.
+        live: Live state snapshot.
+        slot_hours: Length of the live slot in hours.
+    """
+    charge_kwh = planned_grid_charge_power_w(cfg, live) / 1000.0 * slot_hours
+    fuse_kwh = fuse_max_energy_per_slot_kwh(
+        float(cfg.main_fuse_amps), cfg.main_fuse_phases, slot_hours
+    )
+    if fuse_kwh <= 0.0:
+        return charge_kwh
+    house_w = live.house_consumption_power_w
+    house_kwh = (
+        max(house_w, 0.0) / 1000.0 * slot_hours
+        if house_w is not None and math.isfinite(house_w)
+        else 0.0
+    )
+    return min(charge_kwh, max(fuse_kwh - house_kwh, 0.0))
+
+
 def build_forced_recommendation(
     recommendations: list[HourlyRecommendation],
     live: LiveState,
@@ -183,16 +220,21 @@ def build_forced_recommendation(
     The applier sizes its writes from a slot's planned energy, so the forced
     slot carries the energy its label stands for, at full rate:
 
-    - ``batteries_charge_grid`` charges at the power the planner plans grid
-      charging with — the lower of the maximum charging power and the user's
-      grid charge maximum power.  The phase limiter still caps it to the live
-      per-phase headroom, and the inverter stops at its grid charge cut-off
-      SoC.
-    - The discharge labels discharge at the rated maximum.  This only
-      matters while an EV is active: the discharge cap is then the planned
-      rate bounded by that EV's own permission and ceiling.
+    - ``batteries_charge_grid`` charges at :func:`_forced_grid_charge_kwh`.
+      The phase limiter still caps it to the live per-phase headroom, and
+      the inverter stops at its grid charge cut-off SoC.
+    - The discharge labels discharge at the rated maximum.  Only the
+      discharge cap of ``batteries_discharge_mode`` and
+      ``batteries_discharge_window_mode`` reads it, and only while an EV is
+      active: the cap is then the planned rate bounded by that EV's own
+      permission and ceiling.
     - Every other label carries no battery energy, which the applier
       executes as a hold.
+
+    ``force_batteries_discharge`` with nothing left above the discharge floor
+    is executed as ``batteries_wait_mode``: the planner relabels such a slot
+    the same way, and a forcible discharge the inverter ends at once cannot
+    be verified.
 
     The result is a copy; the published slot is left untouched.
 
@@ -216,11 +258,17 @@ def build_forced_recommendation(
     if current is None:
         return None
 
+    if (
+        forced == Recommendations.ForceBatteriesDischarge.value
+        and live.battery_current_capacity_kwh <= 1e-9
+    ):
+        forced = Recommendations.BatteriesWaitMode.value
+
     hours = slot_duration_hours(current.start, current.end)
     charged_kwh = 0.0
     discharged_kwh = 0.0
     if forced == Recommendations.BatteriesChargeGrid.value:
-        charged_kwh = planned_grid_charge_power_w(cfg, live) / 1000.0 * hours
+        charged_kwh = _forced_grid_charge_kwh(cfg, live, hours)
     elif forced in DISCHARGE_RECS:
         discharged_kwh = live.rated_max_discharge_power_w / 1000.0 * hours
     return replace(

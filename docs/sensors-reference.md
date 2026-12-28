@@ -2135,13 +2135,13 @@ Detects when the inverter is actively curtailing PV production.
 | `batteries_discharge_mode`        | Force discharge to house                    |
 | `batteries_discharge_window_mode` | Force discharge to house (window label)     |
 | `batteries_wait_mode`             | Force idle                                  |
-| `ev_smart_charging`               | Force EV charging                           |
+| `ev_smart_charging`               | Hold the house battery                      |
 | `force_batteries_discharge`       | Force discharge to grid                     |
 | `force_export`                    | Force all energy to export                  |
 
 The planner does not run while a mode is forced. HSEM writes the selected mode
-to the inverter at full rate, within the limits and safety gates of a planned
-slot (issue #1551); see `hsem.set_temporary_override` in
+to the inverter (issue #1551); what each mode does and which limits apply is
+listed under `hsem.set_temporary_override` in
 [services-reference.md](services-reference.md).
 
 ### Solcast PV forecast likelihood

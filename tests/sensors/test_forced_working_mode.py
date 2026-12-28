@@ -68,6 +68,7 @@ _NOW = datetime(2026, 12, 19, 12, 5, tzinfo=UTC)
 _SLOT_START = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 _SENSOR_MODULE = "custom_components.hsem.custom_sensors.working_mode_sensor"
 _APPLIER = "custom_components.hsem.custom_sensors.applier"
+_FORCIBLE = "custom_components.hsem.custom_sensors.applier_forcible_discharge"
 _FORCE_MODE_ENTITY = "select.hsem_force_working_mode"
 _TOU_ENTITY = "sensor.batteries_tou_charging_and_discharging_periods"
 _BATTERY_DEVICE_ID = "battery-device"
@@ -112,6 +113,7 @@ def _live(mode: str) -> LiveState:
     live.force_working_mode_state = mode
     live.huawei_batteries_rated_capacity_wh = 10000
     live.huawei_batteries_max_charge_power_w = 5000.0
+    live.battery_current_capacity_kwh = 5.5
     return live
 
 
@@ -202,6 +204,86 @@ class TestBuildForcedRecommendation:
 
         assert rec is not None
         assert rec.batteries_charged_kwh == pytest.approx(5.0)
+
+    def test_grid_charge_leaves_room_for_the_house_under_the_main_fuse(self) -> None:
+        """A 16 A single-phase fuse is 3680 W; a 2000 W house leaves 1680 W."""
+        cfg = SensorConfig()
+        cfg.main_fuse_amps = 16
+        cfg.main_fuse_phases = 1
+        live = _live(_CHARGE_GRID)
+        live.house_consumption_power_w = 2000.0
+
+        rec = _forced(_CHARGE_GRID, live=live, cfg=cfg)
+
+        assert rec is not None
+        assert rec.batteries_charged_kwh == pytest.approx(0.42)
+
+    def test_grid_charge_is_zero_when_the_house_fills_the_main_fuse(self) -> None:
+        """No headroom is no charge, never a negative one."""
+        cfg = SensorConfig()
+        cfg.main_fuse_amps = 16
+        cfg.main_fuse_phases = 1
+        live = _live(_CHARGE_GRID)
+        live.house_consumption_power_w = 4000.0
+
+        rec = _forced(_CHARGE_GRID, live=live, cfg=cfg)
+
+        assert rec is not None
+        assert rec.batteries_charged_kwh == pytest.approx(0.0)
+
+    @pytest.mark.parametrize("house_w", [None, float("nan"), -500.0])
+    def test_an_unusable_house_load_counts_as_no_load(
+        self, house_w: float | None
+    ) -> None:
+        """The fuse alone bounds the charge: 3680 W is 0.92 kWh per 15 minutes."""
+        cfg = SensorConfig()
+        cfg.main_fuse_amps = 16
+        cfg.main_fuse_phases = 1
+        live = _live(_CHARGE_GRID)
+        live.house_consumption_power_w = house_w
+
+        rec = _forced(_CHARGE_GRID, live=live, cfg=cfg)
+
+        assert rec is not None
+        assert rec.batteries_charged_kwh == pytest.approx(0.92)
+
+    def test_no_main_fuse_configured_does_not_bound_the_charge(self) -> None:
+        """A fuse of 0 A is the planner's "no fuse limit" too."""
+        cfg = SensorConfig()
+        cfg.main_fuse_amps = 0
+        live = _live(_CHARGE_GRID)
+        live.house_consumption_power_w = 20000.0
+
+        rec = _forced(_CHARGE_GRID, live=live, cfg=cfg)
+
+        assert rec is not None
+        assert rec.batteries_charged_kwh == pytest.approx(1.25)
+
+    def test_forced_discharge_to_grid_with_an_empty_battery_is_a_hold(self) -> None:
+        """Nothing above the floor: wait, as the planner relabels such a slot."""
+        live = _live(Recommendations.ForceBatteriesDischarge.value)
+        live.battery_current_capacity_kwh = 0.0
+
+        rec = _forced(Recommendations.ForceBatteriesDischarge.value, live=live)
+
+        assert rec is not None
+        assert rec.recommendation == _WAIT
+        assert rec.batteries_discharged_kwh == pytest.approx(0.0)
+
+    @pytest.mark.parametrize(
+        "mode", sorted(DISCHARGE_RECS - {Recommendations.ForceBatteriesDischarge.value})
+    )
+    def test_the_other_discharge_modes_keep_their_label_when_empty(
+        self, mode: str
+    ) -> None:
+        """Only the forcible discharge needs energy to be accepted."""
+        live = _live(mode)
+        live.battery_current_capacity_kwh = 0.0
+
+        rec = _forced(mode, live=live)
+
+        assert rec is not None
+        assert rec.recommendation == mode
 
     @pytest.mark.parametrize("mode", sorted(DISCHARGE_RECS))
     def test_a_discharge_mode_runs_at_the_rated_maximum(self, mode: str) -> None:
@@ -399,6 +481,111 @@ class TestForcedModeReachesTheInverter:
         assert writes.verified["select.batteries_working_mode"] == (
             WorkingModes.MaximizeSelfConsumption.value
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("mode", "discharge_cap_w", "working_mode"),
+        [
+            (Recommendations.BatteriesChargeSolar.value, 0, "MSC"),
+            (Recommendations.EVSmartCharging.value, 0, "MSC"),
+            (Recommendations.BatteriesDischargeMode.value, None, "MSC"),
+            (Recommendations.BatteriesDischargeWindowMode.value, None, "MSC"),
+            (Recommendations.ForceExport.value, None, "FFG"),
+        ],
+    )
+    async def test_the_other_modes_write_their_working_mode(
+        self, mode: str, discharge_cap_w: int | None, working_mode: str
+    ) -> None:
+        """A hold caps the discharge at 0 W; a discharge leaves it at the maximum."""
+        expected = {
+            "MSC": WorkingModes.MaximizeSelfConsumption.value,
+            "FFG": WorkingModes.FullyFedToGrid.value,
+        }[working_mode]
+        sensor, data = await _forced_cycle(mode)
+
+        writes = await _apply(sensor, data)
+
+        assert writes.verified["select.batteries_working_mode"] == expected
+        assert (
+            writes.verified.get("number.batteries_maximum_discharging_power")
+            == discharge_cap_w
+        )
+        writes.tou.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_forced_discharge_to_grid_starts_a_forcible_discharge(self) -> None:
+        """To the end-of-discharge SoC, at the rated maximum."""
+        sensor, data = await _forced_cycle(
+            Recommendations.ForceBatteriesDischarge.value
+        )
+        forcible = AsyncMock()
+        writes = _Writes()
+
+        with (
+            patch(
+                f"{_FORCIBLE}.async_write_and_verify",
+                AsyncMock(side_effect=writes.verify),
+            ),
+            patch(f"{_FORCIBLE}.async_set_forcible_discharge", forcible),
+        ):
+            await _apply(sensor, data)
+
+        forcible.assert_awaited_once_with(sensor, _BATTERY_DEVICE_ID, 10, 5000)
+
+    @pytest.mark.asyncio
+    async def test_a_second_pass_writes_nothing_more(self) -> None:
+        """Once the inverter holds the forced state, the pass is idle."""
+        sensor, data = await _forced_cycle(
+            _CHARGE_GRID,
+            tou_periods=DEFAULT_HSEM_TOU_MODES_FORCE_CHARGE,
+            states={"select.batteries_working_mode": WorkingModes.TimeOfUse.value},
+        )
+        assert data.live is not None
+        data.live.huawei_batteries_excess_pv_use_in_tou = "charge"
+
+        writes = await _apply(sensor, data)
+
+        assert writes.verified == {}
+        writes.tou.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_an_ev_without_the_discharge_permission_keeps_the_cap_at_zero(
+        self,
+    ) -> None:
+        """A forced discharge does not feed an EV the user excluded."""
+        sensor, data = await _forced_cycle(Recommendations.BatteriesDischargeMode.value)
+        assert data.live is not None
+        data.live.ev.is_charging = True
+        assert data.live.ev.force_max_discharge_power is False
+
+        writes = await _apply(sensor, data)
+
+        assert writes.verified["number.batteries_maximum_discharging_power"] == 0
+
+    @pytest.mark.asyncio
+    async def test_the_phase_limiter_caps_a_forced_grid_charge(self) -> None:
+        """The grid charge maximum power is written to the live headroom."""
+        sensor, data = await _forced_cycle(
+            _CHARGE_GRID,
+            overrides={"hsem_phase_aware_charging_enabled": True},
+            states={
+                "number.batteries_grid_charge_maximum_power": "5000",
+                "sensor.batteries_charge_discharge_power": "0",
+            },
+        )
+        assert data.cfg is not None and data.live is not None
+        data.cfg.huawei_solar_batteries_grid_charge_maximum_power = (
+            "number.batteries_grid_charge_maximum_power"
+        )
+        data.live.huawei_batteries_grid_charge_max_power_w = 5000.0
+        data.live.huawei_batteries_charge_discharge_power_w = 0.0
+        data.live.grid_phase_readings = watts(700.0, 1200.0, 5500.0)
+
+        writes = await _apply(sensor, data)
+
+        cap_w = writes.verified["number.batteries_grid_charge_maximum_power"]
+        assert 0 < cap_w < 5000
+        writes.tou.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_the_published_slots_are_left_unplanned(self) -> None:
