@@ -753,6 +753,12 @@ output with live sensor readings that were unknown at planning time.
 > over an actively charging EV (priority 3). A grid-charge slot (priority 2)
 > is never overridden by an actively charging EV (priority 3).
 
+> **Forced working mode (issue #1551):** while `select.hsem_force_working_mode`
+> is not `auto` the planner does not run, so there is no planned slot and the
+> runtime resolver is skipped. The working-mode sensor executes the forced mode
+> itself, at full rate and within the same limits and safety gates as a planned
+> slot. See _Forced working mode_ in `docs/planner-spec.md`.
+
 ---
 
 ##### Summary: full priority stack (highest → lowest)

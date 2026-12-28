@@ -83,6 +83,16 @@ ignored.
 
 - Writes the mode to the `select.hsem_force_working_mode` entity
 - Triggers an immediate recalculation after setting
+- The planner does not run while a mode is forced. HSEM writes the mode to the
+  inverter at full rate: a forced grid charge runs at the lower of the maximum
+  charging power and the grid charge maximum power, and a forced discharge at
+  the rated maximum discharging power
+- The limits and safety gates of a planned slot still apply: read-only mode and
+  degraded mode `error` block the writes, phase-aware charging caps a forced
+  grid charge to the live per-phase headroom, the inverter stops a grid charge
+  at its grid charge cut-off SoC, and an EV that may not use the house battery
+  keeps the discharge cap at 0 W while it charges
+- A negative import price does not replace a forced mode with `force_export`
 - When `duration_minutes` is omitted, the override persists until `hsem.clear_override` is called or the select is manually set to `"auto"`
 - When `duration_minutes` is provided, the override auto-expires after the specified duration and the planner resumes control automatically
 

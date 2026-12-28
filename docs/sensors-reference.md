@@ -2139,6 +2139,11 @@ Detects when the inverter is actively curtailing PV production.
 | `force_batteries_discharge`       | Force discharge to grid                     |
 | `force_export`                    | Force all energy to export                  |
 
+The planner does not run while a mode is forced. HSEM writes the selected mode
+to the inverter at full rate, within the limits and safety gates of a planned
+slot (issue #1551); see `hsem.set_temporary_override` in
+[services-reference.md](services-reference.md).
+
 ### Solcast PV forecast likelihood
 
 **Entity:** `select.hsem_solcast_likelihood`

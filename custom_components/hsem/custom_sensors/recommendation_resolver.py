@@ -5,17 +5,31 @@ time-slot recommendation based on real-time state that the planner engine
 cannot observe (e.g. live EV charging status, remaining battery versus
 upcoming scheduled discharge windows).
 
+It also builds the recommendation a forced working mode executes
+(:func:`build_forced_recommendation`): the planner does not run while a mode
+is forced, so there is no planned slot to apply (issue #1551).
+
 This module is purely decisional — no I/O, no hardware writes.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import datetime
+
 from custom_components.hsem.models.hourly_recommendation import HourlyRecommendation
 from custom_components.hsem.models.live_state import LiveState
 from custom_components.hsem.models.sensor_config import SensorConfig
+from custom_components.hsem.utils.charge_power_limit import planned_grid_charge_power_w
 from custom_components.hsem.utils.conversion import convert_to_float
+from custom_components.hsem.utils.datetime_utils import slot_contains
 from custom_components.hsem.utils.logger import HSEM_LOGGER
-from custom_components.hsem.utils.recommendations import Recommendations
+from custom_components.hsem.utils.recommendations import (
+    DISCHARGE_RECS,
+    USER_SELECTABLE_RECS,
+    Recommendations,
+)
+from custom_components.hsem.utils.units import slot_duration_hours
 
 
 def _fmt_live_w(power_w: float | None) -> str:
@@ -150,3 +164,69 @@ def resolve_current_recommendation(
             _fmt_live_w(live.ev_second.power_w),
             original_recommendation,
         )
+
+
+def build_forced_recommendation(
+    recommendations: list[HourlyRecommendation],
+    live: LiveState,
+    cfg: SensorConfig,
+    now: datetime,
+) -> HourlyRecommendation | None:
+    """Return the recommendation a forced working mode executes right now.
+
+    While ``select.hsem_force_working_mode`` is not ``auto`` the planner does
+    not run, so the coordinator publishes no current-slot recommendation and
+    the applier had nothing to write: the forced mode changed the published
+    state and nothing else (issue #1551).  This builds that recommendation
+    from the live slot instead.
+
+    The applier sizes its writes from a slot's planned energy, so the forced
+    slot carries the energy its label stands for, at full rate:
+
+    - ``batteries_charge_grid`` charges at the power the planner plans grid
+      charging with — the lower of the maximum charging power and the user's
+      grid charge maximum power.  The phase limiter still caps it to the live
+      per-phase headroom, and the inverter stops at its grid charge cut-off
+      SoC.
+    - The discharge labels discharge at the rated maximum.  This only
+      matters while an EV is active: the discharge cap is then the planned
+      rate bounded by that EV's own permission and ceiling.
+    - Every other label carries no battery energy, which the applier
+      executes as a hold.
+
+    The result is a copy; the published slot is left untouched.
+
+    Args:
+        recommendations: The published slots of this cycle.
+        live: Live state snapshot.
+        cfg: Current sensor configuration.
+        now: Current time (timezone-aware).
+
+    Returns:
+        The slot to execute, or ``None`` when no mode is forced, the forced
+        value is not a mode a user can select, or no slot contains *now*.
+    """
+    forced = str(live.force_working_mode_state).strip().lower()
+    if forced not in USER_SELECTABLE_RECS:
+        return None
+    current = next(
+        (rec for rec in recommendations if slot_contains(rec.start, rec.end, now)),
+        None,
+    )
+    if current is None:
+        return None
+
+    hours = slot_duration_hours(current.start, current.end)
+    charged_kwh = 0.0
+    discharged_kwh = 0.0
+    if forced == Recommendations.BatteriesChargeGrid.value:
+        charged_kwh = planned_grid_charge_power_w(cfg, live) / 1000.0 * hours
+    elif forced in DISCHARGE_RECS:
+        discharged_kwh = live.rated_max_discharge_power_w / 1000.0 * hours
+    return replace(
+        current,
+        recommendation=forced,
+        batteries_charged_kwh=charged_kwh,
+        batteries_discharged_kwh=discharged_kwh,
+        grid_export_kwh=0.0,
+    )

@@ -88,7 +88,6 @@ from custom_components.hsem.custom_sensors.phase_charge_limiter import (
 from custom_components.hsem.models.hourly_recommendation import HourlyRecommendation
 from custom_components.hsem.models.live_state import LiveState
 from custom_components.hsem.models.sensor_config import SensorConfig
-from custom_components.hsem.utils.conversion import convert_to_int
 from custom_components.hsem.utils.degraded_mode import hardware_writes_allowed
 from custom_components.hsem.utils.ha_helpers import (
     async_set_number_value,
@@ -106,10 +105,7 @@ from custom_components.hsem.utils.logger import (
     HSEM_LOGGER as _LOGGER,
     log_latched_warning,
 )
-from custom_components.hsem.utils.misc import (
-    generate_hash,
-    resolve_max_discharge_power,
-)
+from custom_components.hsem.utils.misc import generate_hash
 from custom_components.hsem.utils.recommendations import Recommendations
 from custom_components.hsem.utils.units import slot_duration_hours
 from custom_components.hsem.utils.workingmodes import (
@@ -182,11 +178,7 @@ async def async_apply_battery_settings(
     tou_modes = None
     working_mode = None
 
-    _rated_capacity = convert_to_int(live.huawei_batteries_rated_capacity_wh)
-    max_discharge_power = resolve_max_discharge_power(
-        _rated_capacity if _rated_capacity is not None else 0,
-        live.huawei_batteries_max_discharge_power_total_limit_w,
-    )
+    max_discharge_power = live.rated_max_discharge_power_w
 
     recommendation = rec.recommendation
     # Cap-scoped: exempts batteries_discharge_mode (issue #983).

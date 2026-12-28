@@ -2729,6 +2729,23 @@ _Actual fix:_ cross-checking `lbbrhzn/ocpp`'s `ocppv16.py::set_charge_rate()` sh
 
 Tests: `tests/test_safety_gates.py::TestDischargePowerSingleWritePerCycle` (5 tests: safety_hold, blocked EV, solar-charge-only, normal/uncapped, and already-at-target no-op — each asserting the exact list of writes to the entity, not just the final value, since the pre-fix bug still passed a final-value-only assertion).
 
+## A Forced Working Mode Is Executed From Its Own Slot (issue #1551)
+
+While `select.hsem_force_working_mode` is not `auto` the coordinator skips the planner phase and the load hold, so `CoordinatorData.hourly_recommendation` is `None`. `_async_apply_hardware_writes()` only called `async_apply_battery_settings()` for a recommendation, so a forced mode changed the published state and wrote nothing (applier status `skipped`, `total_writes: 0`). Reported for `batteries_charge_grid`; it held for every forced mode.
+
+**Fix:** `recommendation_resolver.build_forced_recommendation()` returns a copy of the published slot that contains now, labelled with the forced mode, and the working-mode sensor executes that.
+
+**Rules:**
+
+- The forced slot is never stored on `CoordinatorData`: `hourly_recommendation` stays `None` in forced mode. The EV current-limit sensors are unavailable without it, and the coordinator's `_hourly_recommendation` behind it feeds the charge rate learner and the savings tracker.
+- The applier sizes writes from the slot's energy, so the forced slot carries it: `planned_grid_charge_power_w()` × slot hours for `batteries_charge_grid` (zero energy lands on the top-up floor, and on 0 W under the phase limiter), `LiveState.rated_max_discharge_power_w` × slot hours for `DISCHARGE_RECS` (only read by the EV-permission discharge cap), nothing for the rest (a hold: self-consumption with a 0 W discharge cap).
+- `resolve_current_recommendation()` is skipped and the applier gets a required battery energy of 0 and no wait-mode reserve: both describe the last plan, not the forced mode.
+- The gates are the applier's own and unchanged: read-only, degraded mode, the phase limiter, the EV discharge permission. The Error-mode emergency stop gets the forced slot, so a forced grid charge counts as HSEM's own.
+- `LiveState.rated_max_discharge_power_w` is the one place the applier's discharge maximum is derived; patch `models.live_state.resolve_max_discharge_power` in tests.
+- Not done: the EV command stays 0 in every forced mode, as before (no planner phase, so no `apply_force_charge_overrides`).
+
+Tests: `tests/sensors/test_forced_working_mode.py` (the builder, and a real forced coordinator cycle fed to the sensor's write pass for every member of `USER_SELECTABLE_RECS`).
+
 ## Hardware-Write Task Cancellation Race Could Strand a Working-Mode Transition (issue #951)
 
 **Real bug, confirmed via a production log (2026-09-08, HSEM v6.2.4) showing the inverter stuck in `maximise_self_consumption` for a full 15-minute slot after the recommendation had already changed to `batteries_charge_grid`.** `HSEMWorkingModeSensor._handle_coordinator_update()` unconditionally cancelled the in-flight `_async_on_coordinator_update()` task on every coordinator push, including the ones the dedicated 10s live-power tick (`coordinator_live_power.py::async_monitor_live_power`) fires as bounded corrective replans. `async_apply_battery_settings()` issues up to ~5 sequential hardware writes per cycle, each gated by a `DEFAULT_SETTLE_SECONDS = 10.0` wait inside `async_write_and_verify` (with up to 3 retries) — so a full write sequence can easily outlast the 10s tick interval. The working-mode select write is last in the chain (`applier.py`), making it the most exposed: earlier writes (e.g. max discharge power) had already landed on real hardware while the cancelled task never reached the working-mode write. Cancellation is deliberately silent (`_on_update_task_done` ignores `task.cancelled()` with no log line), which is why no HSEM warning/error appeared for the incident.
