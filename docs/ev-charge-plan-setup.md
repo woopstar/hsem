@@ -730,9 +730,12 @@ force a unit when a charger misreports its support. A unit renegotiation
 profile in the new unit even at an unchanged wattage.
 
 When starting a session, HSEM also sends `RemoteStartTransaction` (fixed
-`idTag: "HSEM"`) alongside `SetChargingProfile` if the charger has no active
-transaction yet (`transaction_id` unset) — a charging profile alone only
-configures a ceiling, it does not authorize or start a session. If your
+`idTag: "HSEM"`, `connectorId: 1`) alongside `SetChargingProfile` if the
+charger has no active transaction yet (`transaction_id` unset) — a charging
+profile alone only configures a ceiling, it does not authorize or start a
+session. The request names connector 1, the connector every HSEM charging
+profile targets: `connectorId` is optional in OCPP 1.6, but an EVBox Elvi
+rejects a remote start without it (issue #1550). If your
 charger requires local authorization (RFID/app) before it will accept a
 remote start, configure it for free-vending / no-authorization-required, or
 `RemoteStartTransaction` will be rejected and the charger stays in

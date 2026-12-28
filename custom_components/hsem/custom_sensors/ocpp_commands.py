@@ -40,6 +40,13 @@ _CALLERROR = 4  # Server → Client error (issue #1390)
 # same fixed tag (issue #892).
 _REMOTE_START_ID_TAG = "HSEM"
 
+# Connector a RemoteStartTransaction names. ``connectorId`` is optional in
+# OCPP 1.6, but an EVBox Elvi answers "Rejected" to a start request without
+# it, also with a single connector (issue #1550). HSEM drives connector 1
+# only: every SetChargingProfile it sends targets that connector, so a start
+# the charger placed on another one would run without HSEM's profile anyway.
+_REMOTE_START_CONNECTOR_ID = 1
+
 # Outbound actions whose CALLRESULT status HSEM tracks on the session (issue
 # #906). HSEM previously logged every CALLRESULT at debug level without
 # reading its ``status`` field, so a charger silently rejecting a command
@@ -309,6 +316,9 @@ class OCPPCommandsMixin:
         attempt timestamp so :meth:`_remote_start_due` can pace retries,
         regardless of whether the send itself succeeds.
 
+        The request names connector 1 as well as the idTag: some chargers
+        reject a remote start that leaves ``connectorId`` out (issue #1550).
+
         Args:
             session: The charger session.
             now: Current timestamp (injected for testability).
@@ -321,12 +331,16 @@ class OCPPCommandsMixin:
         # path reaches this directly, and a charger left locally forced off
         # would accept the start below and ignore it (issue #920).
         await self.ensure_charging_allowed(session)
-        payload = {"idTag": _REMOTE_START_ID_TAG}
+        payload = {
+            "connectorId": _REMOTE_START_CONNECTOR_ID,
+            "idTag": _REMOTE_START_ID_TAG,
+        }
         sent = await self._send_call(session, "RemoteStartTransaction", payload)
         if sent:
             _LOGGER.debug(
-                "Sent RemoteStartTransaction to %s (idTag=%s)",
+                "Sent RemoteStartTransaction to %s (connectorId=%s, idTag=%s)",
                 session.cpid,
+                _REMOTE_START_CONNECTOR_ID,
                 _REMOTE_START_ID_TAG,
             )
         return sent
