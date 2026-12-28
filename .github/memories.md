@@ -3515,3 +3515,15 @@ Tests: `tests/utils/test_settings_replay.py` (engine, plus one real-planner repl
 - Not done: no backup power limit, no partial backup circuits, no margin on the forecast.
 
 Tests: `tests/utils/test_battery_runtime.py` (walk, minimum, the fall-back night on the coordinator's own grid), `tests/custom_sensors/test_battery_runtime_sensors.py` (a whole coordinator cycle with the real populator, `build_planner_input` and `run_planner` feeds both sensors). The cycle test's load stand-in must fill all five `avg_house_consumption_*` fields: the planner reads the four window fields, and with only `avg_house_consumption_kwh` set it plans a house without load.
+
+## `RemoteStartTransaction` Names Connector 1 (issue #1550)
+
+`OCPPCommandsMixin._send_remote_start()` (`ocpp_commands.py`) sends `{"connectorId": 1, "idTag": "HSEM"}`. `connectorId` is optional in OCPP 1.6, but an EVBox Elvi (G4E-WBO, one connector) answered `Rejected` to the request without it and `Accepted` with it, same `idTag` both times.
+
+**Rules:**
+
+- Connector 1 is the only connector HSEM drives: every `SetChargingProfile` in `ocpp_profiles.py` carries `connectorId: 1`. The start names the same connector (`_REMOTE_START_CONNECTOR_ID`), so a charger cannot place the transaction on a connector HSEM's profile does not cover.
+- Both start paths go through `_send_remote_start()`: the anti-flap start and the `ocpp_debug_start_charging` service.
+- Not done: no connector option, and a charger with several connectors is still driven on connector 1 only.
+
+Tests: `tests/custom_sensors/test_ocpp_server.py` (`test_payload_names_the_profile_connector`, `test_send_remote_start_bypasses_anti_flap`).

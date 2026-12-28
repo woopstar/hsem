@@ -1113,6 +1113,31 @@ class TestRemoteStartTransaction:
             pytest.fail("RemoteStartTransaction was never sent")
 
     @pytest.mark.asyncio
+    async def test_payload_names_the_profile_connector(
+        self, ocpp_server, charger_session
+    ):
+        """The planner-driven start names the connector its profiles target.
+
+        ``connectorId`` is optional in OCPP 1.6, but an EVBox Elvi rejects a
+        RemoteStartTransaction without it (issue #1550).
+        """
+        ocpp_server._chargers["test-cpid"] = charger_session
+        await ocpp_server.update_charge_target(
+            "test-cpid", target_power_kw=7.2, now=datetime.now(UTC)
+        )
+        sent = [
+            json.loads(call.args[0])
+            for call in charger_session.websocket.send_str.call_args_list
+        ]
+        starts = [msg[3] for msg in sent if msg[2] == "RemoteStartTransaction"]
+        profiles = [msg[3] for msg in sent if msg[2] == "SetChargingProfile"]
+        assert starts == [{"connectorId": 1, "idTag": "HSEM"}]
+        assert profiles
+        assert {profile["connectorId"] for profile in profiles} == {
+            starts[0]["connectorId"]
+        }
+
+    @pytest.mark.asyncio
     async def test_not_sent_when_stopping(self, ocpp_server, charger_session):
         """Stopping a charge must never trigger a RemoteStartTransaction."""
         ocpp_server._chargers["test-cpid"] = charger_session
@@ -1763,7 +1788,7 @@ class TestServerStartStop:
         charger_session.websocket.send_str.assert_called_once()
         msg = json.loads(charger_session.websocket.send_str.call_args[0][0])
         assert msg[2] == "RemoteStartTransaction"
-        assert msg[3] == {"idTag": "HSEM"}
+        assert msg[3] == {"connectorId": 1, "idTag": "HSEM"}
         # Bypass API must not touch the anti-flap state machine.
         assert ocpp_server.anti_flap_state == "idle"
 
